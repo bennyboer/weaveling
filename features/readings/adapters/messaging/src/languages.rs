@@ -4,22 +4,22 @@ use projects_contract::{DETAILS_CHANGED, ProjectEventDTO};
 use readings_core::ReadingsCore;
 use transactions::Transaction;
 
-pub struct KeepBookLanguagesListener {
+pub struct KeepWorkLanguagesListener {
     readings: ReadingsCore,
 }
 
-impl KeepBookLanguagesListener {
+impl KeepWorkLanguagesListener {
     pub fn new(readings: ReadingsCore) -> Self {
         Self { readings }
     }
 }
 
 #[async_trait::async_trait]
-impl KeptHandler for KeepBookLanguagesListener {
-    const NAME: &'static str = "readings-keep-book-languages";
+impl KeptHandler for KeepWorkLanguagesListener {
+    const NAME: &'static str = "readings-keep-work-languages";
     const LISTENS_TO: &'static [&'static str] = &[DETAILS_CHANGED];
 
-    /// Keeps the language the project's details name as the language its book is written in.
+    /// Keeps the language the project's details name as the language its work is written in.
     async fn take_in(
         &self,
         transaction: &mut Transaction,
@@ -31,7 +31,7 @@ impl KeptHandler for KeepBookLanguagesListener {
         match told.event.body {
             ProjectEventDTO::DetailsChanged { language, .. } => Ok(self
                 .readings
-                .remember_book_language(
+                .remember_work_language(
                     Some(transaction),
                     project,
                     language.as_deref(),

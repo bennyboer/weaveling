@@ -78,11 +78,11 @@ pub struct ListedReadingCopyDTO {
     pub may_change: bool,
 }
 
-/// What a reading copy holds of the book.
+/// What a reading copy holds of the work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ExtentDTO {
-    Book,
+    Work,
     Sections { count: u32 },
     Scenes { count: u32 },
 }
@@ -103,7 +103,7 @@ pub struct MakeReadingCopyRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SharedDTO {
-    Book,
+    Work,
     Sections { first: String, last: String },
     Scenes { first: String, last: String },
 }
@@ -127,19 +127,19 @@ pub struct ReadingCopyDTO {
     pub contents: ContentsDTO,
 }
 
-/// A change to the live book, told to whoever follows it.
+/// A change to the live work, told to whoever follows it.
 /// Each carries the whole of the piece that changed, so a follower swaps it in for what it holds.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum BookChangeDTO {
+pub enum WorkChangeDTO {
     /// A scene's text, as it now reads.
     Text {
         scene: String,
         blocks: Vec<BlockDTO>,
     },
-    /// The book's sections in reading order, with the scenes each holds.
+    /// The work's sections in reading order, with the scenes each holds.
     Outline { sections: Vec<OutlinedSectionDTO> },
-    /// The book's title.
+    /// The work's title.
     Title { title: String },
 }
 

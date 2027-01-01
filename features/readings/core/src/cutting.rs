@@ -18,7 +18,7 @@ pub fn cut(work: Contents, shared: &Shared) -> Result<(Contents, Extent), Outsid
         mut parts,
     } = work;
     let (parts, extent) = match shared {
-        Shared::Book => (parts, Extent::Book),
+        Shared::Work => (parts, Extent::Work),
         Shared::Sections { first, last } => {
             let (from, to) = in_order(section_at(&parts, first), section_at(&parts, last))?;
             parts.truncate(next_section_after(&parts, to));
@@ -176,7 +176,7 @@ mod tests {
     #[test]
     fn the_whole_work_is_all_of_it() {
         // expect: the whole work, as it is
-        assert_eq!(cut_to(&Shared::Book), (the_loom().parts, Extent::Book));
+        assert_eq!(cut_to(&Shared::Work), (the_loom().parts, Extent::Work));
     }
 
     #[test]

@@ -197,7 +197,7 @@ impl ShareDialog {
                 .child(speech::said("share-copy-intro")),
             crate::readings::what_to_share::what_to_share(what),
             move || match what.get() {
-                What::Book => None,
+                What::Work => None,
                 What::Sections => Some(
                     crate::readings::what_to_share::sections_to_share(
                         self.sections,

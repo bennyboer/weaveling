@@ -7,7 +7,7 @@ import {
   openThePool,
 } from "./support/shell";
 import {
-  aBookInTheWritingView,
+  aWorkInTheWritingView,
   openTheWritingView,
   scene,
 } from "./support/writing";
@@ -44,8 +44,8 @@ test("the page is handed out with its security policy", async ({ page }) => {
 test("writing, the outline and the board run with nothing refused by the policy", async ({
   page,
 }) => {
-  // given: a book open in the writing view
-  const made = await aBookInTheWritingView(page, "Shielded", {
+  // given: a work open in the writing view
+  const made = await aWorkInTheWritingView(page, "Shielded", {
     "Chapter 1": 1,
   });
   const [first] = made["Chapter 1"];

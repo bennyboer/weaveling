@@ -93,7 +93,7 @@ fn element_of(place: &ReadingCopyPlace) -> Option<Element> {
         } => page
             .query_selector(&format!(
                 ".reading-view .scene[data-scene=\"{scene}\"] [data-block=\"{}\"]",
-                crate::readings::book_text::to_path_text(block_path)
+                crate::readings::work_text::to_path_text(block_path)
             ))
             .ok()
             .flatten(),
@@ -102,9 +102,9 @@ fn element_of(place: &ReadingCopyPlace) -> Option<Element> {
             .ok()
             .flatten(),
         ReadingCopyPlace::Section(section) => {
-            page.get_element_by_id(&crate::readings::book_text::heading_id(section))
+            page.get_element_by_id(&crate::readings::work_text::heading_id(section))
         }
-        ReadingCopyPlace::Whole => page.query_selector(".reading-view .book h1").ok().flatten(),
+        ReadingCopyPlace::Whole => page.query_selector(".reading-view .work h1").ok().flatten(),
     }
 }
 

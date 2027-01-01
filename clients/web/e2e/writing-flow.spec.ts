@@ -1,8 +1,8 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookShaped, aBookWithScenes } from "./support/book";
+import { aWorkShaped, aWorkWithScenes } from "./support/work";
 import { aNewProject, API, views } from "./support/shell";
-import { aBookInTheWritingView, beginning, flow, heading, label, newScene, openTheWritingView, projectsOutline, savedTitles, scene, theBook } from "./support/writing";
+import { aWorkInTheWritingView, beginning, flow, heading, label, newScene, openTheWritingView, projectsOutline, savedTitles, scene, theWork } from "./support/writing";
 
 async function aFrame(page: Page) {
   await page.evaluate(
@@ -14,8 +14,8 @@ async function aFrame(page: Page) {
 }
 
 const laidOut = (page: Page) =>
-  flow(page).evaluate((book) =>
-    [...book.querySelectorAll("[role=heading], .between-scenes, .scene")]
+  flow(page).evaluate((work) =>
+    [...work.querySelectorAll("[role=heading], .between-scenes, .scene")]
       .filter((part) => {
         const shown = part.closest(".menu-button");
         return !part.matches(".between-scenes") || !shown || getComputedStyle(shown).opacity !== "0";
@@ -58,7 +58,7 @@ const caretIn = (page: Page) =>
     return `${block.textContent} @${before.toString().length}`;
   });
 
-test("Write sits beside the other views and opens the book", async ({
+test("Write sits beside the other views and opens the work", async ({
   page,
 }) => {
   // given: a project
@@ -75,12 +75,12 @@ test("Write sits beside the other views and opens the book", async ({
   ).toHaveClass(/here/);
 });
 
-test("the book's sections read in order, nested as headings", async ({
+test("the work's sections read in order, nested as headings", async ({
   page,
 }) => {
-  // given: a book of nested sections
+  // given: a work of nested sections
   await aNewProject(page, "Shaped");
-  await aBookShaped(page, [
+  await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
     { title: "The Workshop", under: "Part One" },
@@ -114,9 +114,9 @@ test("the book's sections read in order, nested as headings", async ({
 test("an untitled section still has a heading to find it by", async ({
   page,
 }) => {
-  // given: a book with an untitled section
+  // given: a work with an untitled section
   await aNewProject(page, "Nameless");
-  await aBookShaped(page, [{ title: "" }]);
+  await aWorkShaped(page, [{ title: "" }]);
 
   // when: the writing view is opened
   await openTheWritingView(page);
@@ -129,16 +129,16 @@ test("an untitled section still has a heading to find it by", async ({
   );
 });
 
-test("the book survives a reload of the writing view", async ({ page }) => {
-  // given: a book open in the writing view
+test("the work survives a reload of the writing view", async ({ page }) => {
+  // given: a work open in the writing view
   await aNewProject(page, "Reloaded");
-  await aBookShaped(page, [{ title: "Part One" }]);
+  await aWorkShaped(page, [{ title: "Part One" }]);
   await openTheWritingView(page);
 
   // when: the page is reloaded
   await page.reload();
 
-  // then: the book is still there
+  // then: the work is still there
   await expect(flow(page).getByRole("heading")).toHaveText(["Part One"]);
 });
 
@@ -146,7 +146,7 @@ test("each section's scenes follow its heading, a line between them", async ({
   page,
 }) => {
   // expect: each section's scenes follow its heading, a line between them
-  const scenes = await aBookInTheWritingView(page, "Scenes", { "Part One": 2, "Part Two": 1 });
+  const scenes = await aWorkInTheWritingView(page, "Scenes", { "Part One": 2, "Part Two": 1 });
 
   await expect
     .poll(() => laidOut(page))
@@ -162,7 +162,7 @@ test("each section's scenes follow its heading, a line between them", async ({
 
 test("prose written in the flow is kept", async ({ page }) => {
   // given: a scene open in the writing view
-  const scenes = await aBookInTheWritingView(page, "Kept", { "Part One": 1 });
+  const scenes = await aWorkInTheWritingView(page, "Kept", { "Part One": 1 });
 
   // when: prose is written in it
   await scene(page, scenes["Part One"][0]).click();
@@ -192,9 +192,9 @@ test("prose written in the flow is kept", async ({ page }) => {
 test("the arrow keys carry the cursor from one scene into the next and back", async ({
   page,
 }) => {
-  // given: a book of two scenes, the cursor at the end of the first
+  // given: a work of two scenes, the cursor at the end of the first
   await aNewProject(page, "Crossing");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await openTheWritingView(page);
   await scene(page, first).click();
@@ -222,8 +222,8 @@ test("the arrow keys carry the cursor from one scene into the next and back", as
 test("the cursor crosses a section's heading on its way to the next section", async ({
   page,
 }) => {
-  // given: a book of two sections, the cursor in the first's scene
-  const scenes = await aBookInTheWritingView(page, "Sections", { "Part One": 1, "Part Two": 1 });
+  // given: a work of two sections, the cursor in the first's scene
+  const scenes = await aWorkInTheWritingView(page, "Sections", { "Part One": 1, "Part Two": 1 });
   await scene(page, scenes["Part One"][0]).click();
 
   // when: the cursor is moved right
@@ -243,7 +243,7 @@ test("the cursor crosses a section's heading on its way to the next section", as
 test("moving up inside a scene stays in it", async ({ page }) => {
   // given: the cursor at the end of a scene of two lines
   await aNewProject(page, "Staying");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await openTheWritingView(page);
   await scene(page, second).click();
@@ -266,7 +266,7 @@ test("an arrow key just after a scene takes focus is not undone, even on a busy 
 }) => {
   // given: the cursor at the end of a scene of two lines
   await aNewProject(page, "Busy");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const written = scene(page, scenes["Part One"][0]);
   await openTheWritingView(page);
   await written.click();
@@ -300,8 +300,8 @@ test("an arrow key just after a scene takes focus is not undone, even on a busy 
 test("the first scene's top and the last scene's end lead nowhere", async ({
   page,
 }) => {
-  // given: the cursor in the only scene of a book
-  const scenes = await aBookInTheWritingView(page, "Ends", { "Part One": 1 });
+  // given: the cursor in the only scene of a work
+  const scenes = await aWorkInTheWritingView(page, "Ends", { "Part One": 1 });
   await scene(page, scenes["Part One"][0]).click();
 
   // when: it is moved up, then down, and something typed
@@ -318,9 +318,9 @@ test("the first scene's top and the last scene's end lead nowhere", async ({
 test("a word jump at a scene's edge carries on into the next scene", async ({
   page,
 }) => {
-  // given: a book of two scenes, the cursor at the end of the first
+  // given: a work of two scenes, the cursor at the end of the first
   await aNewProject(page, "Jumping");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await openTheWritingView(page);
   await scene(page, first).click();
@@ -348,7 +348,7 @@ test("a word jump at a scene's edge carries on into the next scene", async ({
 test("a word jump inside a scene stays a word jump", async ({ page }) => {
   // given: the cursor at the end of a scene's text
   await aNewProject(page, "Words");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await openTheWritingView(page);
   await scene(page, second).click();
@@ -389,7 +389,7 @@ test("words typed while the first section is being made are kept", async ({
 test("a first section saved while its title ends in a space goes on being saved", async ({
   page,
 }) => {
-  // given: an empty book open in the writing view
+  // given: an empty work open in the writing view
   await aNewProject(page, "Spaced");
   await openTheWritingView(page);
 
@@ -412,7 +412,7 @@ test("a first section saved while its title ends in a space goes on being saved"
 test("a heading is renamed where it stands", async ({ page }) => {
   // given: a section open in the writing view
   await aNewProject(page, "Renaming");
-  await aBookShaped(page, [{ title: "Part One" }]);
+  await aWorkShaped(page, [{ title: "Part One" }]);
   await openTheWritingView(page);
 
   // when: its heading is renamed
@@ -432,7 +432,7 @@ test("a heading being typed is saved after a pause, even before leaving it", asy
 }) => {
   // given: a section open in the writing view
   await aNewProject(page, "Pausing");
-  await aBookShaped(page, [{ title: "Part" }]);
+  await aWorkShaped(page, [{ title: "Part" }]);
   await openTheWritingView(page);
 
   // when: its heading is typed into
@@ -449,7 +449,7 @@ test("a heading being typed is saved after a pause, even before leaving it", asy
 test("Enter leaves a heading rather than breaking it", async ({ page }) => {
   // given: a section open in the writing view
   await aNewProject(page, "Entering");
-  await aBookShaped(page, [{ title: "Part One" }]);
+  await aWorkShaped(page, [{ title: "Part One" }]);
   await openTheWritingView(page);
 
   // when: Enter is pressed at the end of its heading
@@ -468,7 +468,7 @@ test("a scene being written is left alone while its section is renamed", async (
 }) => {
   // given: a scene being written
   await aNewProject(page, "Undisturbed");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const written = scene(page, scenes["Part One"][0]);
   await openTheWritingView(page);
   await written.click();
@@ -497,7 +497,7 @@ test("a scene being written is left alone while its section is renamed", async (
 
 test("an empty scene can be seen and clicked into", async ({ page }) => {
   // given: an empty scene open in the writing view
-  const scenes = await aBookInTheWritingView(page, "Empty", { "Part One": 1 });
+  const scenes = await aWorkInTheWritingView(page, "Empty", { "Part One": 1 });
   const empty = scene(page, scenes["Part One"][0]);
 
   // then: it can be seen, inviting to write
@@ -528,7 +528,7 @@ test("down from a heading goes into its first scene, up from there comes back", 
   page,
 }) => {
   // given: the cursor in a section's heading
-  const scenes = await aBookInTheWritingView(page, "Down", { "Part One": 1 });
+  const scenes = await aWorkInTheWritingView(page, "Down", { "Part One": 1 });
   await heading(page, "Part One").click();
 
   // when: it is moved down and something typed
@@ -553,7 +553,7 @@ test("an empty section's writing line sits between its heading and the next", as
   page,
 }) => {
   // given: two empty sections, the cursor in the first's heading
-  await aBookInTheWritingView(page, "Hollow", { "Part One": 0, "Part Two": 0 });
+  await aWorkInTheWritingView(page, "Hollow", { "Part One": 0, "Part Two": 0 });
   await heading(page, "Part One").click();
 
   // when: the cursor is moved down
@@ -575,7 +575,7 @@ test("left and right leave a heading only from its very edge", async ({
   page,
 }) => {
   // given: the cursor at the end of a heading below a scene
-  const scenes = await aBookInTheWritingView(page, "Edges", { "Part One": 1, "Part Two": 0 });
+  const scenes = await aWorkInTheWritingView(page, "Edges", { "Part One": 1, "Part Two": 0 });
   await heading(page, "Part Two").click();
   await page.keyboard.press("End");
 
@@ -597,7 +597,7 @@ test("left and right leave a heading only from its very edge", async ({
 
 test("typing into an empty section begins a scene there", async ({ page }) => {
   // given: an empty section open in the writing view
-  await aBookInTheWritingView(page, "Begun", { "Part One": 0 });
+  await aWorkInTheWritingView(page, "Begun", { "Part One": 0 });
   // then: its writing line invites to write
   await expect(beginning(page)).toHaveAttribute(
     "data-placeholder",
@@ -624,7 +624,7 @@ test("typing into an empty section begins a scene there", async ({ page }) => {
 
 test("clicking into the empty line of a section puts the caret at its start", async ({ page }) => {
   // given: an empty section open in the writing view
-  await aBookInTheWritingView(page, "CaretAtStart", { "Part One": 0 });
+  await aWorkInTheWritingView(page, "CaretAtStart", { "Part One": 0 });
 
   // when: its line is clicked after the placeholder
   const box = (await beginning(page).boundingBox())!;
@@ -644,7 +644,7 @@ test("clicking into the empty line of a section puts the caret at its start", as
 test("words typed while the scene is being made are kept", async ({ page }) => {
   // given: an empty section whose first scene is slow to be made
   await aNewProject(page, "Patient");
-  await aBookWithScenes(page, { "Part One": 0 });
+  await aWorkWithScenes(page, { "Part One": 0 });
   await page.route("**/api/scenes", async (route) => {
     if (route.request().method() === "POST") {
       await new Promise((resolve) => setTimeout(resolve, 600));
@@ -675,10 +675,10 @@ test("words typed while the scene is being made are kept", async ({ page }) => {
     .toBe("Nothing typed in the wait is lost.");
 });
 
-test("an empty book is written from its first heading into its first scene", async ({
+test("an empty work is written from its first heading into its first scene", async ({
   page,
 }) => {
-  // given: an empty book open in the writing view
+  // given: an empty work open in the writing view
   await aNewProject(page, "Blank");
   await openTheWritingView(page);
   // then: its first heading invites to name the first section
@@ -694,7 +694,7 @@ test("an empty book is written from its first heading into its first scene", asy
   // then: the first section is made
   await expect
     .poll(() => savedTitles(page), {
-      message: "typing into an empty book makes its first section",
+      message: "typing into an empty work makes its first section",
     })
     .toEqual(["Part One"]);
   // when: the cursor is moved down and something typed
@@ -723,9 +723,9 @@ test("an empty book is written from its first heading into its first scene", asy
 test("Enter twice at a scene's end begins the next scene right after it", async ({
   page,
 }) => {
-  // given: a book of two scenes, the cursor at the end of the first
+  // given: a work of two scenes, the cursor at the end of the first
   await aNewProject(page, "Twice");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await openTheWritingView(page);
   await scene(page, first).click();
@@ -739,8 +739,8 @@ test("Enter twice at a scene's end begins the next scene right after it", async 
   await page.keyboard.type("Morning came.");
 
   // and: it goes between the two
-  await expect.poll(async () => (await theBook(page))[0][1].length).toBe(3);
-  const order = (await theBook(page))[0][1];
+  await expect.poll(async () => (await theWork(page))[0][1].length).toBe(3);
+  const order = (await theWork(page))[0][1];
   expect(order[0]).toBe(first);
   expect(order[2], "the new scene goes between, not at the end").toBe(second);
   // and: holds what is typed
@@ -755,9 +755,9 @@ test("Enter twice at a scene's end begins the next scene right after it", async 
 test("Enter three times begins a new section after this one, at its level", async ({
   page,
 }) => {
-  // given: a book of nested sections open in the writing view
+  // given: a work of nested sections open in the writing view
   await aNewProject(page, "Thrice");
-  await aBookShaped(page, [
+  await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
     { title: "Chapter 1", under: "Part One" },
@@ -805,7 +805,7 @@ test("a line begun by Enter and left empty goes away and makes nothing", async (
   page,
 }) => {
   // given: a line begun by Enter twice at a scene's end
-  const scenes = await aBookInTheWritingView(page, "Abandoned", { "Part One": 1 });
+  const scenes = await aWorkInTheWritingView(page, "Abandoned", { "Part One": 1 });
   await scene(page, scenes["Part One"][0]).click();
   await page.keyboard.type("Only this.");
   await page.keyboard.press("Enter");
@@ -819,14 +819,14 @@ test("a line begun by Enter and left empty goes away and makes nothing", async (
   await expect(newScene(page)).toHaveCount(0);
   // and: no scene is made
   await page.waitForTimeout(300);
-  expect((await theBook(page))[0][1]).toEqual([scenes["Part One"][0]]);
+  expect((await theWork(page))[0][1]).toEqual([scenes["Part One"][0]]);
 });
 
 test("up from a line begun by Enter goes back to the end of the scene", async ({
   page,
 }) => {
   // given: a line begun by Enter twice at a scene's end
-  const scenes = await aBookInTheWritingView(page, "Back", { "Part One": 1 });
+  const scenes = await aWorkInTheWritingView(page, "Back", { "Part One": 1 });
   await scene(page, scenes["Part One"][0]).click();
   await page.keyboard.type("The loom stood silent.");
   await page.keyboard.press("Enter");
@@ -849,7 +849,7 @@ test("Enter on an empty line in the middle of a scene stays a paragraph", async 
 }) => {
   // given: the cursor at the end of a scene's first paragraph, with one more after it
   await aNewProject(page, "Middle");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const written = scene(page, scenes["Part One"][0]);
   await openTheWritingView(page);
   await written.click();
@@ -871,7 +871,7 @@ test("Enter on an empty line in the middle of a scene stays a paragraph", async 
 
 test("Enter in a heading moves on into its section", async ({ page }) => {
   // given: the cursor in a section's heading
-  const scenes = await aBookInTheWritingView(page, "Onward", { "Part One": 1 });
+  const scenes = await aWorkInTheWritingView(page, "Onward", { "Part One": 1 });
   await heading(page, "Part One").click();
 
   // when: Enter is pressed and something typed
@@ -889,7 +889,7 @@ test("a key pressed right after moving the cursor acts where the cursor now is",
 }) => {
   // given: the cursor at the end of a scene of two paragraphs
   await aNewProject(page, "Quick");
-  const [only] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [only] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await openTheWritingView(page);
   await scene(page, only).click();
   await page.keyboard.type("First.");
@@ -912,7 +912,7 @@ test("nothing typed while a section's first scene is being made is lost", async 
   page,
 }) => {
   // given: an empty section whose first scene is slow to be made
-  await aBookInTheWritingView(page, "HandoverOpening", { "Part One": 0 });
+  await aWorkInTheWritingView(page, "HandoverOpening", { "Part One": 0 });
   await aSlowHandover(page);
 
   // when: its writing line is typed into
@@ -931,7 +931,7 @@ test("nothing typed while the next scene is being made after Enter twice is lost
 }) => {
   // given: a line begun by Enter twice at a scene's end
   await aNewProject(page, "HandoverPending");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await openTheWritingView(page);
   await scene(page, first).click();
   await page.keyboard.type("First.");
@@ -957,7 +957,7 @@ test("moving the cursor just as the scene goes away raises no error", async ({
   const failures: string[] = [];
   page.on("pageerror", (failure) => failures.push(failure.message));
   // and: the cursor in a scene of the writing view
-  await aBookInTheWritingView(page, "Vanishing", { "Part One": 1 });
+  await aWorkInTheWritingView(page, "Vanishing", { "Part One": 1 });
   const prose = flow(page).locator(".scene .ProseMirror").first();
   await prose.click();
   await page.keyboard.type("Some words to move about in.");
@@ -974,7 +974,7 @@ test("moving the cursor just as the scene goes away raises no error", async ({
       )!
       .click();
   });
-  // then: the book is gone
+  // then: the work is gone
   await expect(page.getByRole("article", { name: "The work" })).toHaveCount(0);
   await page.evaluate(() => new Promise((settled) => setTimeout(settled, 100)));
 
@@ -990,7 +990,7 @@ test("Ctrl+Down goes to the end of the paragraph, then to the end of the next, t
 }) => {
   // given: the cursor at the start of a scene of two paragraphs, with a scene after it
   await aNewProject(page, "ByParagraph");
-  const [first, second] = (await aBookWithScenes(page, { "Part One": 2 }))[
+  const [first, second] = (await aWorkWithScenes(page, { "Part One": 2 }))[
     "Part One"
   ];
   await openTheWritingView(page);
@@ -1022,7 +1022,7 @@ test("Ctrl+Up goes to the start of the paragraph, then to the start of the one b
 }) => {
   // given: the cursor at the end of a scene of two paragraphs
   await aNewProject(page, "ByParagraphUp");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await openTheWritingView(page);
   await scene(page, first).click();
   await page.keyboard.type("One two three.");
@@ -1045,7 +1045,7 @@ test("Ctrl+Shift+Up selects back to the start of the paragraph, then of each one
 }) => {
   // given: the cursor at the end of the second of two scenes, it of two paragraphs
   await aNewProject(page, "SelectingParagraphs");
-  const [first, second] = (await aBookWithScenes(page, { "Part One": 2 }))[
+  const [first, second] = (await aWorkWithScenes(page, { "Part One": 2 }))[
     "Part One"
   ];
   await openTheWritingView(page);
@@ -1093,9 +1093,9 @@ test("Ctrl+Shift+Up selects back to the start of the paragraph, then of each one
 test("a section begun below the first one stays where it is as its first letter is typed", async ({
   page,
 }) => {
-  // given: a book of one empty section, a new section begun below it from its empty scene
+  // given: a work of one empty section, a new section begun below it from its empty scene
   await aNewProject(page, "SectionNoJump");
-  await aBookShaped(page, [{ title: "Einleitung" }]);
+  await aWorkShaped(page, [{ title: "Einleitung" }]);
   await openTheWritingView(page);
   await page.locator(".writing .opening").first().click();
   await page.keyboard.press("Enter");

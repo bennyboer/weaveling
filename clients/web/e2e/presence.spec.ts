@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookInTheWritingView, flow, projectOf, scene } from "./support/writing";
+import { aWorkInTheWritingView, flow, projectOf, scene } from "./support/writing";
 import { anotherAccount, letInAs } from "./support/members";
 import { withAccounts } from "./support/signed-in";
 
@@ -16,8 +16,8 @@ test("another author shows in the margin of the scene where their cursor is, and
   page,
   browser,
 }) => {
-  // given: a book of two scenes in the writing view
-  const { "Part One": scenes } = await aBookInTheWritingView(page, "Presence", { "Part One": 2 });
+  // given: a work of two scenes in the writing view
+  const { "Part One": scenes } = await aWorkInTheWritingView(page, "Presence", { "Part One": 2 });
   const project = projectOf(page)!;
   // and: grace, an author in it, writing in it too
   const grace = await anotherAccount(browser, "Grace");

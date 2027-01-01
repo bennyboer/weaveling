@@ -26,13 +26,13 @@ async fn a_workbench() -> Wired {
     .await
 }
 
-/// The scenes of the book that have a text, each with it, in reading order.
+/// The scenes of the work that have a text, each with it, in reading order.
 async fn scenes(bench: &Wired) -> Vec<(String, Vec<Block>)> {
     bench
         .readings
-        .live_book("project_loom", &Agent::Local)
+        .live_work("project_loom", &Agent::Local)
         .await
-        .expect("the book should be put together")
+        .expect("the work should be put together")
         .parts
         .into_iter()
         .filter_map(|part| match part {
@@ -106,13 +106,13 @@ fn restored(scene: &str, version: u64) -> Message {
     )
 }
 
-/// Every scene the book holds, with a text or not, in reading order.
+/// Every scene the work holds, with a text or not, in reading order.
 async fn every_scene(bench: &Wired) -> Vec<String> {
     bench
         .readings
-        .live_book("project_loom", &Agent::Local)
+        .live_work("project_loom", &Agent::Local)
         .await
-        .expect("the book should be put together")
+        .expect("the work should be put together")
         .parts
         .into_iter()
         .filter_map(|part| match part {
@@ -122,7 +122,7 @@ async fn every_scene(bench: &Wired) -> Vec<String> {
         .collect()
 }
 
-/// Every scene the book's outline holds, in reading order.
+/// Every scene the work's outline holds, in reading order.
 async fn every_scene_outlined(bench: &Wired) -> Vec<String> {
     bench
         .readings
@@ -156,17 +156,17 @@ async fn it_listens_for_settled_texts_the_trash_and_deletions() {
 }
 
 #[tokio::test]
-async fn a_book_shows_the_texts_its_scenes_were_told_and_leaves_out_the_others() {
+async fn a_work_shows_the_texts_its_scenes_were_told_and_leaves_out_the_others() {
     // given: the listener
     let bench = a_workbench().await;
 
-    // when: the texts of two of the book's three scenes are heard
+    // when: the texts of two of the work's three scenes are heard
     bench
         .told(settled("scene_harbour", "The boats came in.", 1))
         .await;
     bench.told(settled("scene_stalls", "Fresh today.", 1)).await;
 
-    // then: those two are shown, in the book's order, and the third not yet
+    // then: those two are shown, in the work's order, and the third not yet
     assert_eq!(
         scenes(&bench).await,
         vec![
@@ -177,7 +177,7 @@ async fn a_book_shows_the_texts_its_scenes_were_told_and_leaves_out_the_others()
 }
 
 #[tokio::test]
-async fn a_scene_in_the_trash_is_left_out_of_the_book_until_it_is_restored() {
+async fn a_scene_in_the_trash_is_left_out_of_the_work_until_it_is_restored() {
     // given: the listener, and a scene's text heard
     let bench = a_workbench().await;
     bench
@@ -187,7 +187,7 @@ async fn a_scene_in_the_trash_is_left_out_of_the_book_until_it_is_restored() {
     // when: the scene goes into the trash
     bench.told(trashed("scene_harbour", 3)).await;
 
-    // then: neither the book nor its outline holds it
+    // then: neither the work nor its outline holds it
     assert_eq!(
         every_scene(&bench).await,
         vec!["scene_wall", "scene_stalls"]
@@ -246,7 +246,7 @@ async fn a_deleted_scene_is_left_out_for_good() {
     bench.told(deleted("scene_harbour")).await;
     bench.told(settled("scene_harbour", "Too late.", 9)).await;
 
-    // then: the book shows it no more
+    // then: the work shows it no more
     assert_eq!(scenes(&bench).await, vec![]);
 }
 

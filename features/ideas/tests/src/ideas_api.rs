@@ -116,7 +116,7 @@ async fn an_idea_is_captured_by_whoever_the_request_says_acts() {
         .expect("reading should succeed");
     assert_eq!(
         recorded[0].metadata.agent, acting,
-        "a change has to say who made it, or a shared book cannot tell its authors apart"
+        "a change has to say who made it, or a shared work cannot tell its authors apart"
     );
 }
 

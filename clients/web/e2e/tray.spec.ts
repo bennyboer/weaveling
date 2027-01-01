@@ -67,7 +67,7 @@ test("the tab tells what is still waiting, in each view's own words", async ({
   // then: the tab tells the ideas not on the board
   await expect(tab(page)).toHaveText(/^Not on the board · 2$/);
 
-  // given: two scenes outside the book
+  // given: two scenes outside the work
   await aLooseScene(page);
   await aLooseScene(page);
   // when: the outline is opened

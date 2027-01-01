@@ -134,7 +134,7 @@ async fn a_deleted_idea_takes_no_scene_with_it() {
     // then: the scene is still there
     assert!(
         wired.scenes.open(&scene.to_string()).await.is_ok(),
-        "ideas are disposable and scenes are the book: losing the idea drops the link, never the text"
+        "ideas are disposable and scenes are the work: losing the idea drops the link, never the text"
     );
 }
 

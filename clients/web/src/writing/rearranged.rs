@@ -8,16 +8,16 @@ pub struct Placement {
     siblings: Vec<SectionId>,
 }
 
-pub fn placements(book: &Outline) -> HashMap<SectionId, Placement> {
-    book.sections
+pub fn placements(work: &Outline) -> HashMap<SectionId, Placement> {
+    work.sections
         .reading_order()
         .into_iter()
         .map(|(_, section)| {
             (
                 section.clone(),
                 Placement {
-                    parent: book.sections.parent_of(section).cloned(),
-                    siblings: book.sections.siblings_of(section).to_vec(),
+                    parent: work.sections.parent_of(section).cloned(),
+                    siblings: work.sections.siblings_of(section).to_vec(),
                 },
             )
         })

@@ -25,13 +25,13 @@ pub fn bringing_back(desk: WritingDesk) -> impl IntoView {
     }
 }
 
-/// The dialog that brings a scene outside the book back into it, where it is to land.
-/// Built once, it asks for the scenes outside the book, and finds among them as the author types.
+/// The dialog that brings a scene outside the work back into it, where it is to land.
+/// Built once, it asks for the scenes outside the work, and finds among them as the author types.
 #[derive(Clone, Copy)]
 struct BringingBack {
     landing: StoredValue<Landing>,
     desk: WritingDesk,
-    /// The scenes outside the book, once they are there.
+    /// The scenes outside the work, once they are there.
     outside: RwSignal<Option<Vec<SceneSummary>>>,
     finding: RwSignal<String>,
     search: NodeRef<Input>,
@@ -77,7 +77,7 @@ impl BringingBack {
         });
     }
 
-    /// The scenes outside the book whose names hold what is being found.
+    /// The scenes outside the work whose names hold what is being found.
     fn matching(self) -> Vec<SceneSummary> {
         let outside = self.outside.get().unwrap_or_default();
 

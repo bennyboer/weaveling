@@ -62,7 +62,7 @@ fn section_chooser(
     )
 }
 
-/// A section the scene may be brought back into, at its depth in the book.
+/// A section the scene may be brought back into, at its depth in the work.
 struct SectionChoice {
     depth: usize,
     section: Section,

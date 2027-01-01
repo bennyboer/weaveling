@@ -8,13 +8,13 @@ mod catalog_rebuilding;
 mod copies_api;
 
 #[cfg(test)]
-mod live_book_api;
+mod live_work_api;
 
 #[cfg(test)]
-mod live_book_followed;
+mod live_work_followed;
 
 #[cfg(test)]
-mod live_book_guarded;
+mod live_work_guarded;
 
 #[cfg(test)]
 mod names_heard;

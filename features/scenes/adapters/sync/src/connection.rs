@@ -15,8 +15,8 @@ use crate::peer::Peer;
 use crate::protocol::Message;
 
 /// How many scenes one connection joins at once.
-/// The book view joins every scene near the window, which with many short scenes can be more than
-/// a hundred, so this leaves room for a book of very short scenes on a very tall screen.
+/// The work view joins every scene near the window, which with many short scenes can be more than
+/// a hundred, so this leaves room for a work of very short scenes on a very tall screen.
 pub const MOST_JOINED: usize = 500;
 
 pub struct Connection {

@@ -14,39 +14,39 @@ use live::{Broadcaster, Topics};
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
 use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
-use readings_core::{AccountParts, KnownBooks, KnownSceneTexts, ReadingCopyEvent, ReadingsCore};
+use readings_core::{AccountParts, KnownSceneTexts, KnownWorks, ReadingCopyEvent, ReadingsCore};
 use rebuilds_support::InMemoryRebuildRuns;
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
 use wiring::{Context, Heard, Messaging, Secrets};
 
-use crate::sample::SampleBook;
+use crate::sample::SampleWork;
 
 const REBUILDING: &str = "rebuild-reading-lists";
 
 /// The projects the tests work in, heard of as started.
 pub const STARTED: &[&str] = &["project_1", "project_2", "project_loom"];
 
-/// How the readings are set up: who may do what, and where their books come from.
+/// How the readings are set up: who may do what, and where their works come from.
 pub struct Bench {
     pub clock: Arc<dyn Clock>,
     pub access: Arc<dyn KnownAccess>,
     pub with_accounts: bool,
-    pub books: Arc<dyn KnownBooks>,
+    pub works: Arc<dyn KnownWorks>,
     pub scene_texts: Arc<dyn KnownSceneTexts>,
     pub tombstones: InMemoryTombstones,
 }
 
 impl Bench {
-    /// The readings without accounts around the sample book,
+    /// The readings without accounts around the sample work,
     /// where everyone may do everything in the projects the tests work in, as they were started.
     pub fn sample(clock: Arc<dyn Clock>) -> Self {
         Self {
             clock,
             access: Arc::new(InMemoryAccess::having_heard_of(STARTED)),
             with_accounts: false,
-            books: Arc::new(SampleBook),
-            scene_texts: Arc::new(SampleBook),
+            works: Arc::new(SampleWork),
+            scene_texts: Arc::new(SampleWork),
             tombstones: InMemoryTombstones::new(),
         }
     }
@@ -66,7 +66,7 @@ impl Bench {
         let rebuilds = Arc::new(InMemoryRebuildRuns::new());
         let ports = readings_wiring::Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
-            books: self.books,
+            works: self.works,
             scene_texts: self.scene_texts,
             copies: reading_copy_catalog.clone(),
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(
@@ -126,12 +126,12 @@ impl Bench {
     }
 }
 
-/// The readings without accounts around the sample book, as `Bench::sample` sets them up.
+/// The readings without accounts around the sample work, as `Bench::sample` sets them up.
 pub async fn a_workbench(clock: Arc<dyn Clock>) -> Wired {
     Bench::sample(clock).wired().await
 }
 
-/// The readings with accounts around the sample book, where nobody has been heard of yet.
+/// The readings with accounts around the sample work, where nobody has been heard of yet.
 pub async fn a_workbench_with_accounts(clock: Arc<dyn Clock>) -> Wired {
     Bench {
         access: Arc::new(InMemoryAccess::new()),

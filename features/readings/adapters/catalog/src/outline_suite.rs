@@ -1,12 +1,12 @@
 use readings_core::{
-    BookOutline, CatalogError, KnownBooks, OutlinedSection, ProjectLink, SceneLink, SectionLink,
+    CatalogError, KnownWorks, OutlinedSection, ProjectLink, SceneLink, SectionLink, WorkOutline,
 };
 use time::OffsetDateTime;
 use transactions::Tried;
 
 use crate::suite::Committing;
 
-impl<C: KnownBooks> Committing<'_, C> {
+impl<C: KnownWorks> Committing<'_, C> {
     pub async fn keep_outline(
         &self,
         project: &ProjectLink,
@@ -61,14 +61,14 @@ impl<C: KnownBooks> Committing<'_, C> {
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
-    pub async fn forget_book(
+    pub async fn forget_work(
         &self,
         project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         transactions::retrying!(self.transactions, |transaction| {
             self.catalog
-                .forget_book(transaction, project, at)
+                .forget_work(transaction, project, at)
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -103,7 +103,7 @@ fn evening() -> Vec<OutlinedSection> {
 }
 
 async fn outline_kept(
-    catalog: &Committing<'_, impl KnownBooks>,
+    catalog: &Committing<'_, impl KnownWorks>,
     project: &str,
     sections: &[OutlinedSection],
     version: u64,
@@ -115,7 +115,7 @@ async fn outline_kept(
 }
 
 async fn title_kept(
-    catalog: &Committing<'_, impl KnownBooks>,
+    catalog: &Committing<'_, impl KnownWorks>,
     project: &str,
     title: &str,
     version: u64,
@@ -126,21 +126,21 @@ async fn title_kept(
         .expect("keeping should succeed");
 }
 
-async fn book_forgotten(
-    catalog: &Committing<'_, impl KnownBooks>,
+async fn work_forgotten(
+    catalog: &Committing<'_, impl KnownWorks>,
     project: &str,
     at: OffsetDateTime,
 ) {
     catalog
-        .forget_book(&a_project(project), at)
+        .forget_work(&a_project(project), at)
         .await
         .expect("forgetting should succeed");
 }
 
 async fn outline_of(
-    catalog: &Committing<'_, impl KnownBooks>,
+    catalog: &Committing<'_, impl KnownWorks>,
     project: &str,
-) -> Option<BookOutline> {
+) -> Option<WorkOutline> {
     catalog
         .outline_of(&a_project(project))
         .await
@@ -152,13 +152,13 @@ fn at(seconds: i64) -> OffsetDateTime {
 }
 
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
-    catalog: &Committing<'_, impl KnownBooks>,
+    catalog: &Committing<'_, impl KnownWorks>,
 ) {
-    // given: a book kept
+    // given: a work kept
     title_kept(catalog, "project_kept", "The Loom", 1).await;
     outline_kept(catalog, "project_kept", &morning(), 1).await;
 
-    // when: in a transaction that is dropped, another book is kept and the first forgotten
+    // when: in a transaction that is dropped, another work is kept and the first forgotten
     {
         let mut transaction = catalog.begun().await;
         catalog
@@ -178,7 +178,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
             .expect("keeping should succeed");
         catalog
             .uncommitted()
-            .forget_book(&mut transaction, &a_project("project_kept"), at(1_000))
+            .forget_work(&mut transaction, &a_project("project_kept"), at(1_000))
             .await
             .expect("forgetting should succeed");
     }
@@ -186,7 +186,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     // then: only what was there before stands
     assert_eq!(
         outline_of(catalog, "project_kept").await,
-        Some(BookOutline {
+        Some(WorkOutline {
             title: "The Loom".to_owned(),
             language: None,
             sections: morning(),
@@ -195,13 +195,13 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     assert_eq!(outline_of(catalog, "project_dropped").await, None);
 }
 
-pub async fn a_book_never_told_is_not_there(catalog: &Committing<'_, impl KnownBooks>) {
-    // expect: no book for a project nobody told of
+pub async fn a_work_never_told_is_not_there(catalog: &Committing<'_, impl KnownWorks>) {
+    // expect: no work for a project nobody told of
     assert_eq!(outline_of(catalog, "project_untold").await, None);
 }
 
-pub async fn a_book_is_its_title_and_its_sections_in_their_order(
-    catalog: &Committing<'_, impl KnownBooks>,
+pub async fn a_work_is_its_title_and_its_sections_in_their_order(
+    catalog: &Committing<'_, impl KnownWorks>,
 ) {
     // given: a project's title and outline, and another project's
     title_kept(catalog, "project_loom", "The Loom", 1).await;
@@ -209,13 +209,13 @@ pub async fn a_book_is_its_title_and_its_sections_in_their_order(
     title_kept(catalog, "project_other", "Another", 1).await;
     outline_kept(catalog, "project_other", &evening(), 1).await;
 
-    // when: the book is asked for
-    let book = outline_of(catalog, "project_loom").await;
+    // when: the work is asked for
+    let work = outline_of(catalog, "project_loom").await;
 
     // then: it is its own title and sections, as they were kept
     assert_eq!(
-        book,
-        Some(BookOutline {
+        work,
+        Some(WorkOutline {
             title: "The Loom".to_owned(),
             language: None,
             sections: morning(),
@@ -223,8 +223,8 @@ pub async fn a_book_is_its_title_and_its_sections_in_their_order(
     );
 }
 
-pub async fn a_book_with_only_a_title_has_no_sections_and_one_with_only_an_outline_no_title(
-    catalog: &Committing<'_, impl KnownBooks>,
+pub async fn a_work_with_only_a_title_has_no_sections_and_one_with_only_an_outline_no_title(
+    catalog: &Committing<'_, impl KnownWorks>,
 ) {
     // given: one project of which only the title was told, and one of which only the outline
     title_kept(catalog, "project_titled", "The Loom", 1).await;
@@ -233,7 +233,7 @@ pub async fn a_book_with_only_a_title_has_no_sections_and_one_with_only_an_outli
     // expect: each is there, with what it lacks left empty
     assert_eq!(
         outline_of(catalog, "project_titled").await,
-        Some(BookOutline {
+        Some(WorkOutline {
             title: "The Loom".to_owned(),
             language: None,
             sections: vec![],
@@ -241,7 +241,7 @@ pub async fn a_book_with_only_a_title_has_no_sections_and_one_with_only_an_outli
     );
     assert_eq!(
         outline_of(catalog, "project_outlined").await,
-        Some(BookOutline {
+        Some(WorkOutline {
             title: String::new(),
             language: None,
             sections: morning(),
@@ -249,7 +249,7 @@ pub async fn a_book_with_only_a_title_has_no_sections_and_one_with_only_an_outli
     );
 }
 
-pub async fn a_late_outline_does_not_undo_a_newer_one(catalog: &Committing<'_, impl KnownBooks>) {
+pub async fn a_late_outline_does_not_undo_a_newer_one(catalog: &Committing<'_, impl KnownWorks>) {
     // given: an outline kept at a version
     outline_kept(catalog, "project_loom", &morning(), 4).await;
 
@@ -261,13 +261,13 @@ pub async fn a_late_outline_does_not_undo_a_newer_one(catalog: &Committing<'_, i
     assert_eq!(
         outline_of(catalog, "project_loom")
             .await
-            .map(|book| book.sections),
+            .map(|work| work.sections),
         Some(morning())
     );
 }
 
 pub async fn a_newer_outline_takes_the_place_of_an_older_one(
-    catalog: &Committing<'_, impl KnownBooks>,
+    catalog: &Committing<'_, impl KnownWorks>,
 ) {
     // given: an outline kept
     outline_kept(catalog, "project_loom", &morning(), 3).await;
@@ -275,16 +275,16 @@ pub async fn a_newer_outline_takes_the_place_of_an_older_one(
     // when: a newer one is kept
     outline_kept(catalog, "project_loom", &evening(), 4).await;
 
-    // then: it is the book's outline
+    // then: it is the work's outline
     assert_eq!(
         outline_of(catalog, "project_loom")
             .await
-            .map(|book| book.sections),
+            .map(|work| work.sections),
         Some(evening())
     );
 }
 
-pub async fn a_late_title_does_not_undo_a_newer_one(catalog: &Committing<'_, impl KnownBooks>) {
+pub async fn a_late_title_does_not_undo_a_newer_one(catalog: &Committing<'_, impl KnownWorks>) {
     // given: a title kept, and a newer one
     title_kept(catalog, "project_loom", "The Loom", 1).await;
     title_kept(catalog, "project_loom", "The Loom, Again", 2).await;
@@ -297,15 +297,15 @@ pub async fn a_late_title_does_not_undo_a_newer_one(catalog: &Committing<'_, imp
     assert_eq!(
         outline_of(catalog, "project_loom")
             .await
-            .map(|book| book.title),
+            .map(|work| work.title),
         Some("The Loom, Again".to_owned())
     );
 }
 
-pub async fn a_book_is_in_the_language_last_named_and_counts_its_versions_apart(
-    catalog: &Committing<'_, impl KnownBooks>,
+pub async fn a_work_is_in_the_language_last_named_and_counts_its_versions_apart(
+    catalog: &Committing<'_, impl KnownWorks>,
 ) {
-    // given: a book with its title kept at a high version
+    // given: a work with its title kept at a high version
     title_kept(catalog, "project_loom", "The Loom", 9).await;
 
     // when: its language is named German, then French, then nothing, and German comes again late
@@ -325,10 +325,10 @@ pub async fn a_book_is_in_the_language_last_named_and_counts_its_versions_apart(
         );
     }
 
-    // then: the book names no language, and keeps its title
+    // then: the work names no language, and keeps its title
     assert_eq!(
         outline_of(catalog, "project_loom").await,
-        Some(BookOutline {
+        Some(WorkOutline {
             title: "The Loom".to_owned(),
             language: None,
             sections: vec![],
@@ -336,8 +336,8 @@ pub async fn a_book_is_in_the_language_last_named_and_counts_its_versions_apart(
     );
 }
 
-pub async fn a_book_holds_the_language_its_details_name(catalog: &Committing<'_, impl KnownBooks>) {
-    // given: a book's title
+pub async fn a_work_holds_the_language_its_details_name(catalog: &Committing<'_, impl KnownWorks>) {
+    // given: a work's title
     title_kept(catalog, "project_loom", "Der Webstuhl", 1).await;
 
     // when: its language is named German
@@ -346,17 +346,17 @@ pub async fn a_book_holds_the_language_its_details_name(catalog: &Committing<'_,
         .await
         .expect("keeping should succeed");
 
-    // then: the book is in German
+    // then: the work is in German
     assert_eq!(
         outline_of(catalog, "project_loom")
             .await
-            .and_then(|book| book.language),
+            .and_then(|work| work.language),
         Some("de".to_owned())
     );
 }
 
 pub async fn the_title_and_the_outline_each_count_their_own_versions(
-    catalog: &Committing<'_, impl KnownBooks>,
+    catalog: &Committing<'_, impl KnownWorks>,
 ) {
     // given: an outline kept at a high version
     outline_kept(catalog, "project_loom", &morning(), 9).await;
@@ -367,7 +367,7 @@ pub async fn the_title_and_the_outline_each_count_their_own_versions(
     // then: both stand, as neither is older than the other's
     assert_eq!(
         outline_of(catalog, "project_loom").await,
-        Some(BookOutline {
+        Some(WorkOutline {
             title: "The Loom".to_owned(),
             language: None,
             sections: morning(),
@@ -375,7 +375,7 @@ pub async fn the_title_and_the_outline_each_count_their_own_versions(
     );
 }
 
-pub async fn keeping_says_whether_it_kept(catalog: &Committing<'_, impl KnownBooks>) {
+pub async fn keeping_says_whether_it_kept(catalog: &Committing<'_, impl KnownWorks>) {
     // expect: a first outline and title are kept, newer ones too, and late ones not
     let project = a_project("project_loom");
     for (version, kept) in [(1, true), (2, true), (1, false)] {
@@ -398,13 +398,13 @@ pub async fn keeping_says_whether_it_kept(catalog: &Committing<'_, impl KnownBoo
     }
 }
 
-pub async fn a_forgotten_book_is_not_there_and_nothing_late_brings_it_back(
-    catalog: &Committing<'_, impl KnownBooks>,
+pub async fn a_forgotten_work_is_not_there_and_nothing_late_brings_it_back(
+    catalog: &Committing<'_, impl KnownWorks>,
 ) {
-    // given: a book kept, then forgotten
+    // given: a work kept, then forgotten
     title_kept(catalog, "project_loom", "The Loom", 1).await;
     outline_kept(catalog, "project_loom", &morning(), 1).await;
-    book_forgotten(catalog, "project_loom", at(1_000)).await;
+    work_forgotten(catalog, "project_loom", at(1_000)).await;
 
     // when: a newer outline, title and language of it arrive late
     let outline = catalog
@@ -420,19 +420,19 @@ pub async fn a_forgotten_book_is_not_there_and_nothing_late_brings_it_back(
         .await
         .expect("keeping should succeed");
 
-    // then: none is kept, and the book is not there
+    // then: none is kept, and the work is not there
     assert!(!outline);
     assert!(!title);
     assert!(!language);
     assert_eq!(outline_of(catalog, "project_loom").await, None);
 }
 
-pub async fn the_tombstone_of_a_book_is_laid_once_when_it_first_went(
-    catalog: &Committing<'_, impl KnownBooks>,
+pub async fn the_tombstone_of_a_work_is_laid_once_when_it_first_went(
+    catalog: &Committing<'_, impl KnownWorks>,
 ) {
-    // given: a book forgotten, and forgotten again later
-    book_forgotten(catalog, "project_loom", at(1_000)).await;
-    book_forgotten(catalog, "project_loom", at(5_000)).await;
+    // given: a work forgotten, and forgotten again later
+    work_forgotten(catalog, "project_loom", at(1_000)).await;
+    work_forgotten(catalog, "project_loom", at(5_000)).await;
 
     // when: tombstones laid before the second time are forgotten
     let forgotten = catalog
@@ -440,12 +440,12 @@ pub async fn the_tombstone_of_a_book_is_laid_once_when_it_first_went(
         .await
         .expect("forgetting should succeed");
 
-    // then: the tombstone goes, as it was laid when the book first went
+    // then: the tombstone goes, as it was laid when the work first went
     assert_eq!(forgotten, 1);
 }
 
 pub async fn tombstones_are_forgotten_oldest_first_and_at_most_so_many(
-    catalog: &Committing<'_, impl KnownBooks>,
+    catalog: &Committing<'_, impl KnownWorks>,
 ) {
     // given: three tombstones, laid one after the other, and a young one
     for (project, laid) in [
@@ -454,7 +454,7 @@ pub async fn tombstones_are_forgotten_oldest_first_and_at_most_so_many(
         ("project_second", 2_000),
         ("project_young", 9_000),
     ] {
-        book_forgotten(catalog, project, at(laid)).await;
+        work_forgotten(catalog, project, at(laid)).await;
     }
 
     // when: at most two of those laid before the young one are forgotten
@@ -501,15 +501,15 @@ macro_rules! outline_conformance_tests {
         );
         $crate::outline_suite::outline_conformance_case!(
             $workbench,
-            a_book_never_told_is_not_there
+            a_work_never_told_is_not_there
         );
         $crate::outline_suite::outline_conformance_case!(
             $workbench,
-            a_book_is_its_title_and_its_sections_in_their_order
+            a_work_is_its_title_and_its_sections_in_their_order
         );
         $crate::outline_suite::outline_conformance_case!(
             $workbench,
-            a_book_with_only_a_title_has_no_sections_and_one_with_only_an_outline_no_title
+            a_work_with_only_a_title_has_no_sections_and_one_with_only_an_outline_no_title
         );
         $crate::outline_suite::outline_conformance_case!(
             $workbench,
@@ -529,20 +529,20 @@ macro_rules! outline_conformance_tests {
         );
         $crate::outline_suite::outline_conformance_case!(
             $workbench,
-            a_book_holds_the_language_its_details_name
+            a_work_holds_the_language_its_details_name
         );
         $crate::outline_suite::outline_conformance_case!(
             $workbench,
-            a_book_is_in_the_language_last_named_and_counts_its_versions_apart
+            a_work_is_in_the_language_last_named_and_counts_its_versions_apart
         );
         $crate::outline_suite::outline_conformance_case!($workbench, keeping_says_whether_it_kept);
         $crate::outline_suite::outline_conformance_case!(
             $workbench,
-            a_forgotten_book_is_not_there_and_nothing_late_brings_it_back
+            a_forgotten_work_is_not_there_and_nothing_late_brings_it_back
         );
         $crate::outline_suite::outline_conformance_case!(
             $workbench,
-            the_tombstone_of_a_book_is_laid_once_when_it_first_went
+            the_tombstone_of_a_work_is_laid_once_when_it_first_went
         );
         $crate::outline_suite::outline_conformance_case!(
             $workbench,

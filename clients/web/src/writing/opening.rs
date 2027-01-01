@@ -74,7 +74,7 @@ impl OpeningLine {
         opening
     }
 
-    /// The line under a section's last scene is a stop on the walk through the book while it is drawn.
+    /// The line under a section's last scene is a stop on the walk through the work while it is drawn.
     fn be_walked_through(self) {
         let stop = self.stop();
         let gone = stop.clone();

@@ -124,7 +124,7 @@ impl SectionHeading {
         });
     }
 
-    /// The heading is a stop on the walk through the book while it is drawn; a save still waiting ends with it.
+    /// The heading is a stop on the walk through the work while it is drawn; a save still waiting ends with it.
     fn be_walked_through(self) {
         let stop = Stop::Heading(self.id.get_value());
         let gone = stop.clone();

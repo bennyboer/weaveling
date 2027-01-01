@@ -35,7 +35,7 @@ async fn the_reading_copies_put_back_are_listed_as_they_were() {
         "For Lena",
         Agent::Account(AccountId::from("account_hedy")),
         1_000,
-        Extent::Book,
+        Extent::Work,
     );
     let for_the_guest = a_copy(
         "For the guest",
@@ -92,7 +92,7 @@ fn a_reading_copy_without_a_name_is_unreadable() {
         "name": " ",
         "made_by": "local",
         "made_at": "1970-01-01T00:16:40Z",
-        "extent": "book",
+        "extent": "work",
         "open_until": null,
         "deleted_on": null
     }]));

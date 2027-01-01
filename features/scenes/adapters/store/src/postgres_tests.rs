@@ -224,7 +224,7 @@ async fn walking_a_project_comes_out_of_the_index() {
     assert!(
         plan.contains("scenes_by_project"),
         "deleting a project sweeps its prose one batch at a time, so the batch must come out \
-         of the index rather than a scan that grows with every book ever written: {plan}"
+         of the index rather than a scan that grows with every work ever written: {plan}"
     );
     // and: never from a scan
     assert!(

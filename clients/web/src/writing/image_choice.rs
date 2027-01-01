@@ -123,7 +123,7 @@ fn beginning(section: SectionId, after: Option<SceneId>, desk: WritingDesk) -> i
 }
 
 /// Leaves the dialog for a scene that uses an asset, with that asset chosen in it.
-/// A scene this view shows is landed in where it is. Any other is opened on the other side, in the book or among the loose scenes.
+/// A scene this view shows is landed in where it is. Any other is opened on the other side, in the work or among the loose scenes.
 fn follow(
     desk: WritingDesk,
     navigate: StoredValue<impl Fn(&str, NavigateOptions) + 'static, LocalStorage>,
@@ -132,7 +132,7 @@ fn follow(
 ) {
     desk.image_choice.closed();
     let shown_here = match desk.side {
-        Side::Book => untrack(|| desk.structure.holds(&used_in)),
+        Side::Work => untrack(|| desk.structure.holds(&used_in)),
         Side::Loose => desk.loose.in_order_untracked().contains(&used_in),
     };
     if shown_here {
@@ -146,7 +146,7 @@ fn follow(
     } else {
         let project = desk.structure.project().to_string();
         let elsewhere = match desk.side {
-            Side::Book => route::loose_scene_at_asset(&project, &used_in, &asset),
+            Side::Work => route::loose_scene_at_asset(&project, &used_in, &asset),
             Side::Loose => route::writing_at_asset(&project, &used_in, &asset),
         };
         navigate.with_value(|navigate| navigate(&elsewhere, NavigateOptions::default()));

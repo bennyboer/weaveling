@@ -13,7 +13,7 @@ use crate::feedback::piece_shown;
 use crate::feedback::service;
 use crate::feedback::thread;
 use crate::feedback::view;
-use crate::readings::model::BookOutline;
+use crate::readings::model::WorkOutline;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::shared::browser::route;
 use crate::shared::components::icons;
@@ -47,7 +47,7 @@ struct FeedbackPiece {
     /// The reply pointed out in the thread, where the page was opened at one.
     pointed_out: StoredValue<Option<FeedbackId>>,
     copies: LocalResource<HashMap<ReadingCopyId, ListedReadingCopy>>,
-    book: RwSignal<Option<BookOutline>>,
+    work: RwSignal<Option<WorkOutline>>,
     allowed: Allowed,
 }
 
@@ -56,15 +56,15 @@ impl FeedbackPiece {
         provide_context(thread::Threads::here());
         let id = route::project_id(&project);
         Mentionable::provided_for(&id, None);
-        let book = RwSignal::new(None::<BookOutline>);
+        let work = RwSignal::new(None::<WorkOutline>);
         let copies = view::copies_listed(&id);
-        view::read_into(&id, book);
+        view::read_into(&id, work);
         let page = Self {
             asked: StoredValue::new(piece),
             held: RwSignal::new(Held::Asking),
             pointed_out: StoredValue::new(None),
             copies,
-            book,
+            work,
             allowed: Allowed::in_project(&project),
             project: StoredValue::new(project),
         };
@@ -205,7 +205,7 @@ impl ShownPiece {
     fn view(self) -> impl IntoView {
         let (about, said_on, opened) = self.piece.with_value(|piece| {
             self.page.project.with_value(|project| {
-                view::told_of(piece, project, self.page.copies, self.page.book)
+                view::told_of(piece, project, self.page.copies, self.page.work)
             })
         });
 

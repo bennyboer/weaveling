@@ -40,7 +40,7 @@ where
     T: Clone,
     A: Clone + PartialEq,
 {
-    /// An empty tree, since a book has no section it must have.
+    /// An empty tree, since a work has no section it must have.
     pub fn new() -> Self {
         Self {
             nodes: HashMap::new(),
@@ -304,7 +304,7 @@ where
     }
 
     /// Lifts a section out to sit right after its parent, taking the siblings that followed it
-    /// along as its children, so the book reads as before. A section at the top stays.
+    /// along as its children, so the work reads as before. A section at the top stays.
     pub fn promote(&mut self, section: &S) -> Result<(), Unfit> {
         self.assert_holds(section)?;
         let (Some(parent), Some(rank)) = (self.parent_of(section).cloned(), self.rank_of(section))

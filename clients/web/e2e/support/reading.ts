@@ -3,11 +3,11 @@ import { expect, type Page } from "@playwright/test";
 import { API, openView } from "./shell";
 import { projectOf } from "./writing";
 
-export const book = (page: Page) => page.locator(".reading-view").getByRole("article");
+export const work = (page: Page) => page.locator(".reading-view").getByRole("article");
 
 export async function openTheReadingView(page: Page) {
   await openView(page, "Read");
-  await expect(book(page)).toBeVisible();
+  await expect(work(page)).toBeVisible();
 }
 
 /// Waits until the readings have been told every one of these words.
@@ -32,7 +32,7 @@ export async function toldToTheReadings(page: Page, words: string[]) {
     .toEqual([]);
 }
 
-/// Waits until the readings have heard of the project, so its book is there to be read.
+/// Waits until the readings have heard of the project, so its work is there to be read.
 export async function readable(page: Page) {
   await expect
     .poll(
@@ -47,7 +47,7 @@ export async function readable(page: Page) {
     .toBe(200);
 }
 
-/// Waits until the readings know the book's sections by these titles, as the outline tells them a moment after it changes.
+/// Waits until the readings know the work's sections by these titles, as the outline tells them a moment after it changes.
 export async function sectionsKnownToTheReadings(page: Page, titles: string[]) {
   await expect
     .poll(
@@ -99,7 +99,7 @@ export const madeForTheComment = (page: Page) =>
 
 /// Selects the words given in the copy's text, from where the first begins to where the last ends, as a reader would with the mouse.
 export async function selecting(page: Page, from: string, to: string, letGo = true) {
-  await book(page).evaluate(
+  await work(page).evaluate(
     (text, [from, to, letGo]) => {
       const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
       const found: { node: Text; at: number }[] = [];

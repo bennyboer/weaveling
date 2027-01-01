@@ -68,10 +68,10 @@ async fn two_features_of_one_fixture_cannot_reach_each_other() {
     a_table_of_notes(&ideas).await;
 
     // when: one writes a note
-    note(&outline, "in the book").await;
+    note(&outline, "in the work").await;
 
     // then: it reads its note
-    assert_eq!(notes(&outline).await, vec!["in the book".to_owned()]);
+    assert_eq!(notes(&outline).await, vec!["in the work".to_owned()]);
     // and: the other reads none
     assert!(
         notes(&ideas).await.is_empty(),

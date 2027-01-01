@@ -479,7 +479,7 @@ async fn a_project_larger_than_one_batch_is_swept_batch_by_batch() {
     assert!(
         wired.still_there(A_PROJECT).await.is_empty(),
         "a sweep bounded at two scenes must carry itself on until the project is empty, \
-         or a book of thousands is swept only as far as its first batch"
+         or a work of thousands is swept only as far as its first batch"
     );
     // and: it carried on once per full batch
     assert_eq!(
@@ -552,7 +552,7 @@ async fn another_project_keeps_its_prose() {
     assert_eq!(
         wired.still_there(ANOTHER_PROJECT).await,
         theirs,
-        "one deleted project must never take another author's book with it"
+        "one deleted project must never take another author's work with it"
     );
 }
 

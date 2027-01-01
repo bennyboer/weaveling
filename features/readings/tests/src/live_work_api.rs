@@ -14,19 +14,19 @@ async fn server() -> TestServer {
 }
 
 #[tokio::test]
-async fn a_project_answers_with_its_book() {
+async fn a_project_answers_with_its_work() {
     // given: the readings
     let server = server().await;
 
-    // when: a project's live book is asked for
+    // when: a project's live work is asked for
     let response = server.get("/readings/live?project=project_loom").await;
 
-    // then: the book of that project comes back
+    // then: the work of that project comes back
     response.assert_status_ok();
-    let book = response.json::<ContentsDTO>();
-    assert_eq!(book.project, "project_loom");
+    let work = response.json::<ContentsDTO>();
+    assert_eq!(work.project, "project_loom");
     // and: its parts are sections and scenes in reading order
-    let kinds: Vec<&str> = book
+    let kinds: Vec<&str> = work
         .parts
         .iter()
         .map(|part| match part {
@@ -42,14 +42,14 @@ async fn a_scene_answers_with_its_blocks_and_marked_runs() {
     // given: the readings
     let server = server().await;
 
-    // when: a project's live book is asked for
-    let book = server
+    // when: a project's live work is asked for
+    let work = server
         .get("/readings/live?project=project_loom")
         .await
         .json::<ContentsDTO>();
 
     // then: a scene keeps the scene it came from and its text with its marks
-    let PartDTO::Scene { scene, blocks, .. } = &book.parts[1] else {
+    let PartDTO::Scene { scene, blocks, .. } = &work.parts[1] else {
         panic!("the second part is a scene");
     };
     assert_eq!(scene, "scene_harbour");
@@ -82,7 +82,7 @@ async fn asking_without_a_project_is_a_bad_request() {
     // given: the readings
     let server = server().await;
 
-    // when: the live book is asked for without a project
+    // when: the live work is asked for without a project
     let response = server.get("/readings/live").expect_failure().await;
 
     // then: it is a bad request

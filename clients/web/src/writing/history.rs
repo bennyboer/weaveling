@@ -22,12 +22,12 @@ use crate::writing::walk::{Stop, Towards};
 /// The most steps the history keeps. Once there are more, the oldest are forgotten.
 const AT_MOST: usize = 200;
 
-/// A step the author took in the book, which undo walks back and redo takes again.
+/// A step the author took in the work, which undo walks back and redo takes again.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
     /// A change to the text of a scene, which the scene's own history walks back.
     Text(SceneId),
-    /// Scenes put elsewhere in the book, or out of it or into it, in one act.
+    /// Scenes put elsewhere in the work, or out of it or into it, in one act.
     Moved(Vec<SceneMove>),
     /// A section renamed in its heading, nested or lifted.
     Section(SectionStep),
@@ -78,7 +78,7 @@ pub enum Walking {
     Forth,
 }
 
-/// The author's own steps in the book open in this writing view, in the order they were taken.
+/// The author's own steps in the work open in this writing view, in the order they were taken.
 /// It lives as long as the view is open, and is gone once the page is reloaded.
 /// Each scene keeps the history of its own text. The connection keeps the scenes it holds steps of,
 /// even once they are let go, so their steps can still be walked.
@@ -98,8 +98,8 @@ impl History {
         }
     }
 
-    /// Walks the steps asked for meanwhile, in their order, once the book has settled.
-    pub fn follow_the_book(self, desk: WritingDesk) {
+    /// Walks the steps asked for meanwhile, in their order, once the work has settled.
+    pub fn follow_the_work(self, desk: WritingDesk) {
         Effect::new(move |_| {
             let waiting = self
                 .waiting
@@ -213,8 +213,8 @@ impl History {
 /// Walks the author's last step back, or the last step undone forth again, and says so in a toast.
 /// A step that no longer fits, as its scene is gone or was moved since, is dropped,
 /// and the toast says that it was not walked.
-/// While a change to the book is still on its way, it waits, and walks once the server answered,
-/// so it is checked against the book as the server holds it, the steps asked for in their order.
+/// While a change to the work is still on its way, it waits, and walks once the server answered,
+/// so it is checked against the work as the server holds it, the steps asked for in their order.
 pub fn walk(desk: WritingDesk, walking: Walking) {
     let history = desk.history;
     let behind_others = history
@@ -230,7 +230,7 @@ pub fn walk(desk: WritingDesk, walking: Walking) {
     crate::writing::history::walk_now(desk, walking);
 }
 
-/// Walks the steps asked for while the book was not settled, in their order,
+/// Walks the steps asked for while the work was not settled, in their order,
 /// until one of them sends a change, whose answer the next one waits for.
 fn walk_the_waiting(desk: WritingDesk) {
     while untrack(|| desk.structure.settled()) {

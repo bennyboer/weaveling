@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "./support/test";
 
 import { cardNamed, corkboard, waitingIdeas } from "./support/board";
-import { aBookShaped, aBookWithScenes } from "./support/book";
+import { aWorkShaped, aWorkWithScenes } from "./support/work";
 import {
   aNewProject,
   API,
@@ -241,7 +241,7 @@ test("an idea noted in the outline is renamed there when another author renames 
 }) => {
   // given: an idea noted in the outline
   await aNewProject(page, "OutlineIdeasLive");
-  const { outline, ids } = await aBookShaped(page, [{ title: "Part One" }]);
+  const { outline, ids } = await aWorkShaped(page, [{ title: "Part One" }]);
   const loom = await anIdea(page, "The loom remembers");
   await anotherAuthor(page, "post", `/outlines/${outline}/attachments`, {
     attachment: { kind: "idea", id: loom },
@@ -263,7 +263,7 @@ test("an idea a scene draws on is renamed in the tray when another author rename
 }) => {
   // given: an idea a scene draws on, shown in the scene's tray
   await aNewProject(page, "TrayIdeasLive");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   const loom = await anIdea(page, "The loom remembers");
   await anotherAuthor(page, "post", `/scenes/${first}/ideas`, { idea: loom });
   await openTheWritingView(page);

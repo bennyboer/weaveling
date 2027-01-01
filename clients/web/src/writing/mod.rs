@@ -1,7 +1,4 @@
 mod beginnings;
-mod book_rail;
-/// The article the book or the loose scenes are written in.
-mod book_view;
 mod bringing_back;
 mod choosing;
 mod contents;
@@ -16,7 +13,7 @@ mod formatting;
 mod formatting_toolbar;
 mod going_back;
 mod heading;
-/// The author's own steps in the book, which undo walks back and redo takes again.
+/// The author's own steps in the work, which undo walks back and redo takes again.
 mod history;
 mod image_choice;
 mod images;
@@ -42,7 +39,7 @@ mod presence;
 mod question;
 mod quiet_note;
 mod rearranged;
-/// The tests of what others removed or rearranged in the book.
+/// The tests of what others removed or rearranged in the work.
 #[cfg(test)]
 mod rearranged_tests;
 mod removals;
@@ -64,5 +61,8 @@ mod typewriter;
 mod viewport;
 mod walk;
 mod word_count;
+mod work_rail;
+/// The article the work or the loose scenes are written in.
+mod work_view;
 pub mod write_view;
 mod writing_in;

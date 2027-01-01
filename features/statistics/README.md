@@ -6,7 +6,7 @@ It owns no aggregate and takes no command. It is a read model only:
 
 - **`keep-word-counts`** receives `scene.words-counted`. The scenes feature publishes this message when a scene's text has settled. The listener stores the count for that scene. When it receives that a scene was deleted, it deletes the scene's count.
   When it receives that a scene went into the trash, it keeps the count but leaves it out of the project's counts until it hears the scene was restored. Which of the two was told last is judged by the scene's version, kept apart from the prose version of the count, through [trash-support](../../libraries/trash-support/README.md). Whoever follows the project is told the scene with no words when it goes into the trash, and its kept count when it is restored. A count kept while the scene lies in the trash is not told.
-- `GET /statistics/word-counts?project=…` returns the count of every scene in a project. The writing view adds them up for a section and for the whole book.
+- `GET /statistics/word-counts?project=…` returns the count of every scene in a project. The writing view adds them up for a section and for the whole work.
 - The topic `word-counts` on the one socket, `/api/live`, sends each new count to everyone who follows the project. So the totals change while other authors write.
 
 **A feature of its own rather than a column in the scene catalog,** because a feature may not call another feature. Counting is a fact about text, and the scenes feature already knows how to announce it. Keeping it here leaves room for other things an author may want counted, such as words per day or per session, without the scenes feature having to know about them.

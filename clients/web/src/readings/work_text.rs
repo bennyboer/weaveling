@@ -6,7 +6,7 @@ use crate::feedback::column::Commenting;
 use crate::feedback::model::ReadingCopyPlace;
 use crate::outline::model::SectionId;
 use crate::readings::comment_here::CommentHere;
-use crate::readings::model::{Block, Book, FigureSize, Marks, Run};
+use crate::readings::model::{Block, FigureSize, Marks, Run, Work};
 use crate::scenes::model::SceneId;
 use crate::shared::components::image;
 use crate::shared::components::scene_break;
@@ -14,7 +14,7 @@ use crate::speech;
 
 const FIGURE_WIDTH: u32 = 1536;
 
-/// What the book shows, in reading order: each section, and each scene with something written.
+/// What the work shows, in reading order: each section, and each scene with something written.
 /// A scene after another scene stands behind a scene break.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Shown {
@@ -33,9 +33,9 @@ pub(crate) fn heading_id(section: &SectionId) -> String {
     format!("section-{section}")
 }
 
-fn shown(book: &Book) -> Vec<Shown> {
+fn shown(work: &Work) -> Vec<Shown> {
     let mut shown = Vec::new();
-    for outlined in &book.sections {
+    for outlined in &work.sections {
         let mut after_a_scene = false;
         shown.push(Shown::Section {
             section: outlined.section.clone(),
@@ -43,7 +43,7 @@ fn shown(book: &Book) -> Vec<Shown> {
             title: outlined.title.clone(),
         });
         for scene in &outlined.scenes {
-            if book.text_of(scene).is_some() {
+            if work.text_of(scene).is_some() {
                 shown.push(Shown::Scene {
                     scene: scene.clone(),
                     after_a_scene,
@@ -56,12 +56,12 @@ fn shown(book: &Book) -> Vec<Shown> {
     shown
 }
 
-/// The book's parts in reading order, each section and scene offering to be commented on.
-pub(crate) fn parts(book: RwSignal<Option<Book>>, commenting: Commenting) -> impl IntoView {
+/// The work's parts in reading order, each section and scene offering to be commented on.
+pub(crate) fn parts(work: RwSignal<Option<Work>>, commenting: Commenting) -> impl IntoView {
     let shown = Memo::new(move |_| {
-        book.with(|held| {
+        work.with(|held| {
             held.as_ref()
-                .map(crate::readings::book_text::shown)
+                .map(crate::readings::work_text::shown)
                 .unwrap_or_default()
         })
     });
@@ -74,12 +74,12 @@ pub(crate) fn parts(book: RwSignal<Option<Book>>, commenting: Commenting) -> imp
                 section,
                 depth,
                 title,
-            } => crate::readings::book_text::section_part(&section, depth, title, commenting)
+            } => crate::readings::work_text::section_part(&section, depth, title, commenting)
                 .into_any(),
             Shown::Scene {
                 scene,
                 after_a_scene,
-            } => crate::readings::book_text::scene_part(book, scene, after_a_scene, commenting)
+            } => crate::readings::work_text::scene_part(work, scene, after_a_scene, commenting)
                 .into_any(),
         })
         .build())
@@ -98,14 +98,14 @@ fn section_part(
     );
 
     html::div().class("section-head").child((
-        crate::readings::book_text::section_heading(section, depth, title),
+        crate::readings::work_text::section_heading(section, depth, title),
         CommentHere::on(ReadingCopyPlace::Section(section.clone()), commenting).view(named),
     ))
 }
 
 /// A scene's text, behind a scene break where it follows another scene, offering to comment on the scene.
 fn scene_part(
-    book: RwSignal<Option<Book>>,
+    work: RwSignal<Option<Work>>,
     scene: SceneId,
     after_a_scene: bool,
     commenting: Commenting,
@@ -113,10 +113,10 @@ fn scene_part(
     let marked = scene.to_string();
     let place = ReadingCopyPlace::Scene(scene.clone());
     let text =
-        Memo::new(move |_| book.with(|held| held.as_ref().and_then(|held| held.text_of(&scene))));
+        Memo::new(move |_| work.with(|held| held.as_ref().and_then(|held| held.text_of(&scene))));
 
     (
-        after_a_scene.then(crate::readings::book_text::scene_break),
+        after_a_scene.then(crate::readings::work_text::scene_break),
         html::section()
             .class("scene")
             .attr("data-scene", marked)
@@ -125,7 +125,7 @@ fn scene_part(
                     .view(speech::say("feedback-comment-on-this-scene")),
                 move || {
                     text.get().map(|told| {
-                        crate::readings::book_text::blocks_of(told.blocks().to_vec(), &[])
+                        crate::readings::work_text::blocks_of(told.blocks().to_vec(), &[])
                     })
                 },
             )),
@@ -155,7 +155,7 @@ fn blocks_of(blocks: Vec<Block>, path: &[u32]) -> Vec<AnyView> {
     blocks
         .into_iter()
         .enumerate()
-        .map(|(nth, held)| block(held, crate::readings::book_text::path_to(path, nth)))
+        .map(|(nth, held)| block(held, crate::readings::work_text::path_to(path, nth)))
         .collect()
 }
 
@@ -182,13 +182,13 @@ fn block(block: Block, path: Vec<u32>) -> AnyView {
             .child(runs_of(runs))
             .into_any(),
         Block::Heading { level, runs } => {
-            crate::readings::book_text::heading_block(level, runs, written)
+            crate::readings::work_text::heading_block(level, runs, written)
         }
         Block::Quote(blocks) => html::blockquote()
             .child(blocks_of(blocks, &path))
             .into_any(),
         Block::List { ordered, items } => {
-            crate::readings::book_text::list_block(ordered, items, &path)
+            crate::readings::work_text::list_block(ordered, items, &path)
         }
         Block::Code(text) => html::pre()
             .attr("data-block", written)
@@ -199,7 +199,7 @@ fn block(block: Block, path: Vec<u32>) -> AnyView {
             asset,
             size,
             caption,
-        } => crate::readings::book_text::figure_block(&asset, size, caption, written),
+        } => crate::readings::work_text::figure_block(&asset, size, caption, written),
     }
 }
 
@@ -228,7 +228,7 @@ fn list_block(ordered: bool, items: Vec<Vec<Block>>, path: &[u32]) -> AnyView {
         .map(|(nth, item)| {
             html::li().child(blocks_of(
                 item,
-                &crate::readings::book_text::path_to(path, nth),
+                &crate::readings::work_text::path_to(path, nth),
             ))
         })
         .collect::<Vec<_>>();

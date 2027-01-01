@@ -11,21 +11,21 @@ use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles};
 use live::{Broadcaster, Teller};
 use outbox::Outbox;
 use readings_catalog::{
-    InMemoryKnownBooks, InMemoryKnownSceneTexts, InMemoryReadingCopyCatalog,
+    InMemoryKnownSceneTexts, InMemoryKnownWorks, InMemoryReadingCopyCatalog,
     InMemoryReadingCopyContents,
 };
 use readings_core::{
-    AccountParts, KnownBooks, KnownSceneTexts, ReadingCopyCatalog, ReadingCopyContents,
+    AccountParts, KnownSceneTexts, KnownWorks, ReadingCopyCatalog, ReadingCopyContents,
     ReadingCopyEvent, ReadingStores, ReadingsCore, Remembered,
 };
 use readings_messaging::{
     CatalogueReadingCopiesListener, DeleteCopiesOfDeletedProjectListener,
-    ForgetMakersOfDeletedAccountsListener, KeepBookLanguagesListener, KeepBookTitlesListener,
-    KeepOutlinesListener, KeepSceneTextsListener, LetGuestsReadListener, ReadingCopyCatalogRebuild,
-    RememberAccountNamesListener, RememberRolesListener, RememberStandingListener,
-    SweepCopiesOfDeletedProjectListener,
+    ForgetMakersOfDeletedAccountsListener, KeepOutlinesListener, KeepSceneTextsListener,
+    KeepWorkLanguagesListener, KeepWorkTitlesListener, LetGuestsReadListener,
+    ReadingCopyCatalogRebuild, RememberAccountNamesListener, RememberRolesListener,
+    RememberStandingListener, SweepCopiesOfDeletedProjectListener,
 };
-use readings_rest::BookChanges;
+use readings_rest::WorkChanges;
 use rebuilds_support::{InMemoryRebuildRuns, RebuildLists, RebuildRuns, RebuildStores};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
@@ -69,7 +69,7 @@ impl Chore for DeleteDueCopies {
 pub struct Ports {
     /// The leases its chores take, kept beside its own tables.
     pub chore_leases: Arc<dyn ChoreLeases>,
-    pub books: Arc<dyn KnownBooks>,
+    pub works: Arc<dyn KnownWorks>,
     pub scene_texts: Arc<dyn KnownSceneTexts>,
     pub copies: Arc<dyn ReadingCopyCatalog>,
     pub accounts: AccountParts,
@@ -89,15 +89,15 @@ pub struct Ports {
     pub rebuilds: Arc<dyn RebuildRuns>,
 }
 
-/// The core, telling whoever follows a book through the teller.
-pub fn core(ports: &Ports, context: &Context, teller: Teller<BookChanges>) -> ReadingsCore {
+/// The core, telling whoever follows a work through the teller.
+pub fn core(ports: &Ports, context: &Context, teller: Teller<WorkChanges>) -> ReadingsCore {
     ReadingsCore::new(
         ReadingStores {
             events: ports.events.clone(),
             copies: ports.copies.clone(),
             reading_copy_contents: ports.reading_copy_contents.clone(),
             followers: Arc::new(readings_rest::TellingFollowers::new(
-                ports.books.clone(),
+                ports.works.clone(),
                 ports.scene_texts.clone(),
                 teller,
             )),
@@ -106,7 +106,7 @@ pub fn core(ports: &Ports, context: &Context, teller: Teller<BookChanges>) -> Re
             throttles: ports.throttles.clone(),
         },
         Remembered {
-            books: ports.books.clone(),
+            works: ports.works.clone(),
             scene_texts: ports.scene_texts.clone(),
             accounts: ports.accounts.clone(),
             guest_access: ports.guest_access.clone(),
@@ -123,12 +123,12 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
     wire_telling(ports, context, Broadcaster::new()).await
 }
 
-/// Wires the feature, telling whoever follows a book through the broadcaster given.
+/// Wires the feature, telling whoever follows a work through the broadcaster given.
 /// A core built with `core` on a teller of the same broadcaster tells the same followers.
 pub async fn wire_telling(
     ports: &Ports,
     context: &Context,
-    broadcaster: Broadcaster<BookChanges>,
+    broadcaster: Broadcaster<WorkChanges>,
 ) -> Result<Wired, Unprepared> {
     let hearing = ports.heard.hearing(ports.transactions.clone());
     let readings = core(
@@ -158,8 +158,8 @@ pub async fn wire_telling(
             Arc::new(hearing.inboxed(RememberRolesListener::new(readings.clone()))),
             Arc::new(hearing.inboxed(RememberStandingListener::new(readings.clone()))),
             Arc::new(hearing.inboxed(KeepOutlinesListener::new(readings.clone()))),
-            Arc::new(hearing.inboxed(KeepBookTitlesListener::new(readings.clone()))),
-            Arc::new(hearing.inboxed(KeepBookLanguagesListener::new(readings.clone()))),
+            Arc::new(hearing.inboxed(KeepWorkTitlesListener::new(readings.clone()))),
+            Arc::new(hearing.inboxed(KeepWorkLanguagesListener::new(readings.clone()))),
             Arc::new(hearing.inboxed(KeepSceneTextsListener::new(readings.clone()))),
             Arc::new(hearing.inboxed(CatalogueReadingCopiesListener::new(readings.clone()))),
             Arc::new(hearing.inboxed(RememberAccountNamesListener::new(readings.clone()))),
@@ -230,14 +230,14 @@ impl Feature for ReadingsFeature {
         )?;
 
         let tombstones = InMemoryTombstones::new();
-        let books = Arc::new(InMemoryKnownBooks::new(tombstones.clone()));
+        let works = Arc::new(InMemoryKnownWorks::new(tombstones.clone()));
         let scene_texts = Arc::new(InMemoryKnownSceneTexts::new(tombstones.clone()));
         let copies = Arc::new(InMemoryReadingCopyCatalog::new());
         let accounts = Arc::new(InMemoryAccountPeople::new(tombstones.clone()));
         let guest_access = Arc::new(InMemoryGuestAccess::new(tombstones.clone()));
         let reading_copy_contents = Arc::new(InMemoryReadingCopyContents::new());
         let tombstones = Arc::new(tombstones);
-        wiring::snapshots::join(snapshots, &format!("{}/books", Self::NAME), books.clone())?;
+        wiring::snapshots::join(snapshots, &format!("{}/works", Self::NAME), works.clone())?;
         wiring::snapshots::join(
             snapshots,
             &format!("{}/scene-texts", Self::NAME),
@@ -267,7 +267,7 @@ impl Feature for ReadingsFeature {
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
-            books,
+            works,
             scene_texts,
             copies,
             accounts: AccountParts::of(accounts),
@@ -303,7 +303,7 @@ impl Feature for ReadingsFeature {
 
         Ok(Ports {
             chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
-            books: Arc::new(readings_catalog::PostgresKnownBooks::new(pool.clone())),
+            works: Arc::new(readings_catalog::PostgresKnownWorks::new(pool.clone())),
             scene_texts: Arc::new(readings_catalog::PostgresKnownSceneTexts::new(pool.clone())),
             copies: Arc::new(readings_catalog::PostgresReadingCopyCatalog::new(
                 pool.clone(),
@@ -364,7 +364,7 @@ impl Feature for ReadingsFeature {
 
         Ok(Ports {
             chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
-            books: Arc::new(readings_catalog::SqliteKnownBooks::new(pool.clone())),
+            works: Arc::new(readings_catalog::SqliteKnownWorks::new(pool.clone())),
             scene_texts: Arc::new(readings_catalog::SqliteKnownSceneTexts::new(pool.clone())),
             copies: Arc::new(readings_catalog::SqliteReadingCopyCatalog::new(
                 pool.clone(),

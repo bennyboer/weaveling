@@ -4,7 +4,7 @@ The answer to *where does this appear?* — for an idea: in which sections of th
 
 **It is a read model, and owns nothing.** No view writes here. Each view says what it holds — the outline notes an idea in a section, a scene links one — and announces it; this feature listens and keeps the answer in one place. It is a projection, so it is rebuildable from those announcements and nothing else, and a new view joins by announcing rather than by anyone asking it. That is the point of keeping it out of [`ideas`](../ideas): an idea must not change when a view is added. See [*"Where does this idea appear" is a read model*](../../ARCHITECTURE.md#ideas-and-scenes-are-two-pools--decided).
 
-**Only places in the book count.** A section and a scene say where an idea is *used*. The board is where ideas are *thought about*, and with one board per project, *this idea is on the board* says almost nothing — so boards are deliberately not places here. They can join later as one more `Place` variant, without a migration, if several boards ever make *find it on board X* worth answering.
+**Only places in the work count.** A section and a scene say where an idea is *used*. The board is where ideas are *thought about*, and with one board per project, *this idea is on the board* says almost nothing — so boards are deliberately not places here. They can join later as one more `Place` variant, without a migration, if several boards ever make *find it on board X* worth answering.
 
 **A `Subject` appears at a `Place`.** The subjects are ideas and assets. Characters, moments on the timeline, even a scene asking *which sections hold me* have the same shape, so the storage says `subject_type` / `subject_id` and `place_type` / `place_id` and never the word *idea*. The domain stays typed, though: `Subject` and `Place` are enums, and adding a variant means adding its listeners too — with the compiler pointing at every place that has to decide what the new kind may appear in. That is the guard against [a reference-to-anything turning to soup](../../ARCHITECTURE.md#ideas-and-scenes-are-two-pools--decided): which pairs exist is said in code, not left open in a table.
 
@@ -98,7 +98,7 @@ Where an asset appears is not followed live yet: nothing shows it changing.
 
 **Who it hears.**
 
-- `index-outline-appearances` receives `ATTACHED` / `DETACHED` of ideas, and `SECTION_REMOVED`. A scene attached to a section is the book itself, not an appearance.
+- `index-outline-appearances` receives `ATTACHED` / `DETACHED` of ideas, and `SECTION_REMOVED`. A scene attached to a section is the work itself, not an appearance.
 - `index-scene-appearances` receives `scene.idea-linked`, `scene.idea-unlinked`, `scene.assets-changed`, `scene.trashed`, `scene.restored` and `scene.deleted`.
   A scene in the trash keeps its appearances, but they are left out of each subject's places until the scene is restored. Whether a scene lies in the trash is kept through [trash-support](../../libraries/trash-support/README.md), judged by the scene's version. The ideas that appear in it are told live, as for any other change of their places.
 - `follow-assets-for-appearances` receives `asset.uploaded` and `asset.deleted`.

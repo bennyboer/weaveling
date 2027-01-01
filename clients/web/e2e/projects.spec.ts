@@ -444,7 +444,7 @@ test("a project row spreads its title, stamp and menu across the width", async (
   ).toBeGreaterThan(0);
 });
 
-test("a new project is given its book's language and a description", async ({
+test("a new project is given its work's language and a description", async ({
   page,
 }) => {
   // given: a project's details asked for

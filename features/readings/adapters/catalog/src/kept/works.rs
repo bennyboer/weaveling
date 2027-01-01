@@ -10,7 +10,7 @@ struct KeptSection {
     scenes: Vec<String>,
 }
 
-/// The sections as the books table keeps them.
+/// The sections as the works table keeps them.
 pub(crate) fn to_column(sections: &[OutlinedSection]) -> String {
     let kept: Vec<KeptSection> = sections
         .iter()
@@ -25,7 +25,7 @@ pub(crate) fn to_column(sections: &[OutlinedSection]) -> String {
     serde_json::to_string(&kept).expect("sections are plain data and cannot fail to serialize")
 }
 
-/// The sections the books table keeps, read back.
+/// The sections the works table keeps, read back.
 pub(crate) fn read(kept: &str) -> Result<Vec<OutlinedSection>, CatalogError> {
     let kept: Vec<KeptSection> = serde_json::from_str(kept).map_err(CatalogError::backend)?;
 

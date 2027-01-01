@@ -16,7 +16,7 @@ use crate::writing::walk::Stop;
 
 /// A section as it was when it was removed: where it sat, its title, the sections inside it
 /// and what was attached to it. The server remembers it too and restores it by its id;
-/// this is kept to tell whether the book still fits around it, and to name it.
+/// this is kept to tell whether the work still fits around it, and to name it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Removal {
     section: SectionId,
@@ -28,9 +28,9 @@ pub struct Removal {
 }
 
 impl Removal {
-    /// The section as it stands in the book, before it is removed there.
-    fn of(book: &Outline, section: &SectionId) -> Option<Self> {
-        let sections = &book.sections;
+    /// The section as it stands in the work, before it is removed there.
+    fn of(work: &Outline, section: &SectionId) -> Option<Self> {
+        let sections = &work.sections;
         let rank = sections.rank_of(section)?;
 
         Some(Self {
@@ -50,7 +50,7 @@ impl Removal {
     }
 }
 
-/// Scenes taken out of the book and sections removed in one act, as the history keeps it.
+/// Scenes taken out of the work and sections removed in one act, as the history keeps it.
 /// The sections are in the order they were removed, each as it was right before.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Removing {
@@ -58,7 +58,7 @@ pub struct Removing {
     sections: Vec<Removal>,
 }
 
-/// Takes the scenes out of the book, then removes the sections in the order given,
+/// Takes the scenes out of the work, then removes the sections in the order given,
 /// and keeps that as one step once the server took all of it.
 pub fn remove(desk: WritingDesk, scenes: Vec<SceneId>, sections: Vec<SectionId>) {
     let Some(removing) = crate::writing::removals::removing(desk, scenes, sections) else {
@@ -72,28 +72,28 @@ pub fn remove(desk: WritingDesk, scenes: Vec<SceneId>, sections: Vec<SectionId>)
     });
 }
 
-/// The act of taking the scenes out of the book and removing the sections in the order given,
+/// The act of taking the scenes out of the work and removing the sections in the order given,
 /// each section as it stands once the scenes and the sections before it are gone.
 pub fn removing(
     desk: WritingDesk,
     scenes: Vec<SceneId>,
     sections: Vec<SectionId>,
 ) -> Option<Removing> {
-    let mut book = untrack(|| desk.structure.read(Outline::clone))?;
+    let mut work = untrack(|| desk.structure.read(Outline::clone))?;
     let scenes: Vec<SceneMove> = scenes
         .into_iter()
         .map(|scene| SceneMove::to(desk.structure, scene, None))
         .collect();
     for each in &scenes {
-        _ = book
+        _ = work
             .sections
             .detach(&Attachment::Scene(each.scene().clone()));
     }
     let sections: Vec<Removal> = sections
         .iter()
         .filter_map(|section| {
-            let removal = Removal::of(&book, section)?;
-            _ = book.sections.remove(section);
+            let removal = Removal::of(&work, section)?;
+            _ = work.sections.remove(section);
 
             Some(removal)
         })
@@ -152,7 +152,7 @@ pub fn walked(desk: WritingDesk, removing: &Removing, walking: Walking) -> Vec<L
     }
 }
 
-/// Walks the act, if the book still is as it left it. Says so in a toast either way,
+/// Walks the act, if the work still is as it left it. Says so in a toast either way,
 /// and returns whether it walked.
 pub fn walk(desk: WritingDesk, removing: &Removing, walking: Walking) -> bool {
     if !untrack(|| crate::writing::removals::fits(desk.structure, removing, walking)) {
@@ -180,9 +180,9 @@ pub fn walk(desk: WritingDesk, removing: &Removing, walking: Walking) -> bool {
     true
 }
 
-/// Whether the book is as the act left it: walked back, none of the sections is there,
+/// Whether the work is as the act left it: walked back, none of the sections is there,
 /// what they are put under, behind and around still is, and nothing that was attached to them
-/// or taken out is in the book; walked forth, the sections are there and each scene sits where it was.
+/// or taken out is in the work; walked forth, the sections are there and each scene sits where it was.
 pub fn fits(structure: Structure, removing: &Removing, walking: Walking) -> bool {
     let scenes_sit = removing
         .scenes
@@ -212,7 +212,7 @@ pub fn fits(structure: Structure, removing: &Removing, walking: Walking) -> bool
                         .all(|around| ours(around) || held(around))
                     && removal.attachments.iter().all(|attached| {
                         structure
-                            .read(|book| !book.holds(attached))
+                            .read(|work| !work.holds(attached))
                             .unwrap_or(false)
                     })
             }),

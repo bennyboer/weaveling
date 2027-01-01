@@ -459,7 +459,7 @@ impl<B: Backend> Journey<B> {
                     json!({
                         "project": project,
                         "name": "For Lena",
-                        "shared": { "kind": "book" },
+                        "shared": { "kind": "work" },
                         "open_until": null,
                         "deleted_on": null,
                     }),
@@ -784,7 +784,7 @@ pub async fn deleting_an_idea_unlinks_it_from_every_scene<B: Backend>() {
     journey.end().await;
 }
 
-pub async fn purging_a_scene_takes_it_out_of_the_book<B: Backend>() {
+pub async fn purging_a_scene_takes_it_out_of_the_work<B: Backend>() {
     // given: a scene placed in an outline
     let journey = Journey::<B>::relayed().await;
     let project = journey.project("Unplacing").await;
@@ -866,7 +866,7 @@ pub async fn a_project_trash_lists_what_was_deleted_until_it_is_restored_or_purg
     journey.end().await;
 }
 
-pub async fn a_book_is_read_as_its_project_and_its_outline_tell_it<B: Backend>() {
+pub async fn a_work_is_read_as_its_project_and_its_outline_tell_it<B: Backend>() {
     // given: a project written in German, with an outline
     let journey = Journey::<B>::relayed().await;
     let project = journey.project("The Loom").await;
@@ -891,8 +891,8 @@ pub async fn a_book_is_read_as_its_project_and_its_outline_tell_it<B: Backend>()
         "section",
     );
 
-    // then: the book is titled by the project, in the language its details name, and laid out as the outline is
-    let book = format!("/api/readings/live?project={project}");
+    // then: the work is titled by the project, in the language its details name, and laid out as the outline is
+    let work = format!("/api/readings/live?project={project}");
     let expected = json!({
         "project": project,
         "title": "The Loom",
@@ -903,9 +903,9 @@ pub async fn a_book_is_read_as_its_project_and_its_outline_tell_it<B: Backend>()
         ],
     });
     assert!(
-        until(|| async { journey.read(&book).await == expected }).await,
-        "the readings keep their own book, from the project's name and details and the outline's state, on {:?}",
-        journey.read(&book).await
+        until(|| async { journey.read(&work).await == expected }).await,
+        "the readings keep their own work, from the project's name and details and the outline's state, on {:?}",
+        journey.read(&work).await
     );
     journey.end().await;
 }
@@ -2893,9 +2893,9 @@ macro_rules! journeys {
             a_relay_carries_what_was_captured_all_the_way_to_its_catalog,
             deleting_a_project_sweeps_away_everything_it_held,
             deleting_an_idea_unlinks_it_from_every_scene,
-            purging_a_scene_takes_it_out_of_the_book,
+            purging_a_scene_takes_it_out_of_the_work,
             a_project_trash_lists_what_was_deleted_until_it_is_restored_or_purged,
-            a_book_is_read_as_its_project_and_its_outline_tell_it,
+            a_work_is_read_as_its_project_and_its_outline_tell_it,
             linking_an_idea_is_announced_and_relayed,
             an_idea_appears_wherever_it_was_noted_or_linked_until_deleted,
             whoever_starts_a_project_owns_it,

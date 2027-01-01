@@ -484,7 +484,7 @@ pub async fn a_scene_nobody_placed_is_in_no_outline(catalog: &Committing<'_, imp
     // then: none is found
     assert!(
         found.is_empty(),
-        "a scene in the pool and not in the book is not an error, it is simply not in the book yet"
+        "a scene in the pool and not in the work is not an error, it is simply not in the work yet"
     );
 }
 

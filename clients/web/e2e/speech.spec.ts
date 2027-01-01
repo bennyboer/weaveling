@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "./support/test";
 
 import { answeringRefusals, refused as aRefusal, seeingTheAlarm } from "./support/alarm";
-import { aBookWithScenes } from "./support/book";
+import { aWorkWithScenes } from "./support/work";
 import {
   aNewProject,
   anOpenProject,
@@ -120,7 +120,7 @@ test.describe("a browser asking for German", () => {
 test.describe("a browser asking for German, about a project's details", () => {
   test.use({ locale: "de-DE" });
 
-  test("a new project's details are asked in German, the book's languages named in German", async ({
+  test("a new project's details are asked in German, the work's languages named in German", async ({
     page,
   }) => {
     // when: a new project is begun in a browser asking for german
@@ -131,7 +131,7 @@ test.describe("a browser asking for German, about a project's details", () => {
     // then: its details are asked in german
     const asked = page.getByRole("dialog", { name: "Neues Projekt" });
     await expect(asked.getByLabel("Titel")).toHaveValue("Der Webstuhl");
-    // and: the book's languages are named in german
+    // and: the work's languages are named in german
     const language = asked.getByLabel("Sprache des Werks");
     await expect(language).toHaveValue("de");
     await expect(
@@ -165,7 +165,7 @@ test.describe("a browser asking for German, about a project's details", () => {
       live.tell("quotation-restylings", { version: 1, event });
     // and: a project with a scene, in a browser asking for german
     await aNewProject(page, "Zeichen", { boardNamed: "Pinnwand" });
-    await aBookWithScenes(page, { "Part One": 1 });
+    await aWorkWithScenes(page, { "Part One": 1 });
     // and: a rewriting that has done nothing yet
     await page.route("**/api/scenes/quotation-restylings/*", (route) =>
       route.fulfill({
@@ -435,7 +435,7 @@ test("the board speaks the language chosen, at once", async ({ page }) => {
 });
 
 test("the outline speaks the language chosen, at once", async ({ page }) => {
-  // given: a project with a scene outside the book, open on its outline
+  // given: a project with a scene outside the work, open on its outline
   await aNewProject(page, "Gliederung");
   await aLooseScene(page);
   await openTheOutline(page);
@@ -530,7 +530,7 @@ test("the writing view speaks the language chosen, at once", async ({
 }) => {
   // given: a project with a scene in the work and one outside it
   await aNewProject(page, "Schreiben");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   await aLooseScene(page);
   // and: some words written in the writing view
   await openTheWritingView(page);
@@ -540,15 +540,15 @@ test("the writing view speaks the language chosen, at once", async ({
   // when: german is chosen
   await picker(page, "Language").selectOption("de");
 
-  // then: the book, its sides, the drawers and the status bar speak german
-  const book = page.getByRole("article", { name: "Das Werk" });
-  await expect(book).toBeVisible();
+  // then: the work, its sides, the drawers and the status bar speak german
+  const work = page.getByRole("article", { name: "Das Werk" });
+  await expect(work).toBeVisible();
   expect(
-    await book.evaluate((shown) =>
+    await work.evaluate((shown) =>
       getComputedStyle(shown).getPropertyValue("--empty-scene"),
     ),
   ).toBe('"Eine leere Szene. Fang an zu schreiben…"');
-  await expect(book.getByRole("heading", { name: "Part One" })).toHaveAttribute(
+  await expect(work.getByRole("heading", { name: "Part One" })).toHaveAttribute(
     "data-placeholder",
     "Abschnitt ohne Titel",
   );
@@ -601,28 +601,28 @@ test("the writing view's menus and questions speak the language chosen", async (
 }) => {
   // given: a project of two sections in the writing view
   await aNewProject(page, "Rand");
-  const made = await aBookWithScenes(page, { "Part One": 2, "Part Two": 1 });
+  const made = await aWorkWithScenes(page, { "Part One": 2, "Part Two": 1 });
   const [first, second] = made["Part One"];
   const [third] = made["Part Two"];
   await openTheWritingView(page);
   // and: german chosen
   await picker(page, "Language").selectOption("de");
-  const book = page.getByRole("article", { name: "Das Werk" });
+  const work = page.getByRole("article", { name: "Das Werk" });
   const written = (id: string) =>
-    book.locator(`[data-scene="${id}"] .ProseMirror`);
+    work.locator(`[data-scene="${id}"] .ProseMirror`);
 
   // then: the scene buttons speak german
   await expect(
-    book.getByRole("button", { name: "Szenenaktionen" }).first(),
+    work.getByRole("button", { name: "Szenenaktionen" }).first(),
   ).toHaveAttribute("title", "Szenenaktionen (Umschalt+F10)");
   await expect(
-    book.getByRole("button", { name: "Szene verschieben" }).first(),
+    work.getByRole("button", { name: "Szene verschieben" }).first(),
   ).toHaveAttribute("title", "Zum Verschieben ziehen");
   // when: a scene's actions are opened
   await written(first).click();
   await page.keyboard.press("Shift+F10");
   // then: they speak german
-  await expect(book.getByRole("menuitem")).toHaveText([
+  await expect(work.getByRole("menuitem")).toHaveText([
     "Umbenennen",
     "Aus dem Werk nehmen",
     "Teilen…",
@@ -632,7 +632,7 @@ test("the writing view's menus and questions speak the language chosen", async (
   // when: the scene of the second section is deleted
   await written(third).click();
   await page.keyboard.press("Shift+F10");
-  await book.getByRole("menuitem", { name: "Szene löschen" }).click();
+  await work.getByRole("menuitem", { name: "Szene löschen" }).click();
   // then: the toast says in german that it went into the trash
   await expect(page.locator(".toast.info")).toContainText(
     "liegt jetzt im Papierkorb.",
@@ -643,19 +643,19 @@ test("the writing view's menus and questions speak the language chosen", async (
   ]);
 
   // when: a section heading's actions are opened
-  await book.getByRole("heading", { name: "Part Two" }).click();
+  await work.getByRole("heading", { name: "Part Two" }).click();
   await page.keyboard.press("Shift+F10");
   // then: nesting and lifting it speak german, their keys too
-  const nesting = book.getByRole("menuitem", {
+  const nesting = work.getByRole("menuitem", {
     name: "Unter den vorigen Abschnitt einrücken",
     exact: true,
   });
   await expect(nesting).toHaveAttribute("aria-keyshortcuts", "Tab");
   await expect(nesting.locator("kbd")).toHaveText("Tab");
   await nesting.click();
-  await book.getByRole("heading", { name: "Part Two" }).click();
+  await work.getByRole("heading", { name: "Part Two" }).click();
   await page.keyboard.press("Shift+F10");
-  const lifting = book.getByRole("menuitem", {
+  const lifting = work.getByRole("menuitem", {
     name: "Eine Ebene herausrücken",
     exact: true,
   });
@@ -692,25 +692,25 @@ test("bringing a scene back and placing one speak the language chosen", async ({
 }) => {
   // given: a project with a scene in the work and one outside it, in the writing view
   await aNewProject(page, "Zurück");
-  const made = await aBookWithScenes(page, { "Part One": 1 });
+  const made = await aWorkWithScenes(page, { "Part One": 1 });
   const [only] = made["Part One"];
   await aLooseScene(page);
   await openTheWritingView(page);
   // and: german chosen
   await picker(page, "Language").selectOption("de");
-  const book = page.getByRole("article", { name: "Das Werk" });
+  const work = page.getByRole("article", { name: "Das Werk" });
 
   // when: inserting is begun after the scene
-  await book
+  await work
     .locator(`.insertion[data-after="${only}"]`)
     .getByRole("button", { name: "Hier einfügen" })
     .click();
   // then: the choices speak german
   await expect(
-    book.getByRole("menuitem", { name: "Neue Szene" }),
+    work.getByRole("menuitem", { name: "Neue Szene" }),
   ).toBeVisible();
   // when: bringing a scene back is chosen
-  await book.getByRole("menuitem", { name: "Szene zurückholen…" }).click();
+  await work.getByRole("menuitem", { name: "Szene zurückholen…" }).click();
   // then: the question speaks german
   const bringing = page.getByRole("dialog", { name: "Szene zurückholen" });
   await expect(bringing).toContainText(
@@ -728,7 +728,7 @@ test("bringing a scene back and placing one speak the language chosen", async ({
     .fill("nirgends");
   // then: that is told in german
   await expect(bringing).toContainText("Keine Szene passt.");
-  // when: the question is cancelled and the scene outside the book is placed
+  // when: the question is cancelled and the scene outside the work is placed
   await bringing.getByRole("button", { name: "Abbrechen" }).click();
 
   await page
@@ -752,7 +752,7 @@ test("the contents and the tray speak the language chosen", async ({
 }) => {
   // given: a project with a scene and an idea, in the writing view
   await aNewProject(page, "Ablage");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   const captured = await page.request.post(`${API}/ideas`, {
     data: { project: projectOf(page), title: "The loom remembers" },
   });
@@ -761,7 +761,7 @@ test("the contents and the tray speak the language chosen", async ({
   await openTheWritingView(page);
   // and: german chosen
   await picker(page, "Language").selectOption("de");
-  const book = page.getByRole("article", { name: "Das Werk" });
+  const work = page.getByRole("article", { name: "Das Werk" });
 
   // when: the contents are opened
   await page.getByRole("button", { name: "Inhalt", exact: true }).click();
@@ -785,7 +785,7 @@ test("the contents and the tray speak the language chosen", async ({
     .click();
 
   // when: the tray of a scene is opened
-  await book.locator(`[data-scene="${first}"] .ProseMirror`).click();
+  await work.locator(`[data-scene="${first}"] .ProseMirror`).click();
   await page.getByRole("button", { name: "Diese Szene" }).click();
   // then: it speaks german
   const tray = page.getByRole("complementary", { name: "Diese Szene" });
@@ -820,7 +820,7 @@ test("the contents and the tray speak the language chosen", async ({
   ).toBeVisible();
 
   // when: a section heading is chosen
-  await book.getByRole("heading", { name: "Part One" }).click();
+  await work.getByRole("heading", { name: "Part One" }).click();
   // then: its tray speaks german
   const section = page.getByRole("complementary", { name: "Dieser Abschnitt" });
   await expect(
@@ -994,7 +994,7 @@ test("the languages a machine translated say so, in the language being spoken", 
   ]);
 });
 
-test("the book keeps its own language, whatever the app speaks", async ({
+test("the work keeps its own language, whatever the app speaks", async ({
   page,
 }) => {
   // given: an english project
@@ -1008,7 +1008,7 @@ test("the book keeps its own language, whatever the app speaks", async ({
     .getByRole("link", { name: "Schreiben" })
     .click();
 
-  // then: the book is in english
+  // then: the work is in english
   await expect(page.getByRole("article", { name: "Das Werk" })).toHaveAttribute(
     "lang",
     "en",

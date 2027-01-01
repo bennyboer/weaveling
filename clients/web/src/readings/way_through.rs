@@ -143,7 +143,7 @@ fn window_height() -> f64 {
 fn block_at(place: &Place) -> Option<Element> {
     document()
         .query_selector(&format!(
-            ".reading-view .book [data-scene=\"{}\"] [data-block=\"{}\"]",
+            ".reading-view .work [data-scene=\"{}\"] [data-block=\"{}\"]",
             place.scene, place.block
         ))
         .ok()
@@ -153,18 +153,18 @@ fn block_at(place: &Place) -> Option<Element> {
 /// How far the text is read, from where the window's foot lies in it, and the block at the window's top with its section.
 /// The text ends half a window above its foot, as half a window is left free below it.
 fn measured() -> Option<(u8, Option<Place>)> {
-    let book = document()
-        .query_selector(".reading-view .book")
+    let work = document()
+        .query_selector(".reading-view .work")
         .ok()
         .flatten()?;
-    let spans = book.get_bounding_client_rect();
+    let spans = work.get_bounding_client_rect();
     let furthest = crate::readings::way_through::furthest_at(
         crate::readings::way_through::window_height(),
         spans.top(),
         spans.bottom(),
     );
 
-    Some((furthest, crate::readings::way_through::place_in(&book)))
+    Some((furthest, crate::readings::way_through::place_in(&work)))
 }
 
 /// How far a text is read, in percent, from the height of the window and where the text's top and bottom lie in it.
@@ -183,14 +183,14 @@ fn furthest_at(seen: f64, top: f64, bottom: f64) -> u8 {
     }
 }
 
-fn place_in(book: &Element) -> Option<Place> {
-    let blocks = book.query_selector_all("[data-scene] [data-block]").ok()?;
+fn place_in(work: &Element) -> Option<Place> {
+    let blocks = work.query_selector_all("[data-scene] [data-block]").ok()?;
     let block = (0..blocks.length())
         .filter_map(|nth| blocks.item(nth))
         .filter_map(|node| node.dyn_into::<Element>().ok())
         .find(|block| block.get_bounding_client_rect().bottom() > 0.0)?;
     let scene = block.closest("[data-scene]").ok().flatten()?;
-    let headings = book.query_selector_all("[id^=\"section-\"]").ok()?;
+    let headings = work.query_selector_all("[id^=\"section-\"]").ok()?;
     let section = (0..headings.length())
         .filter_map(|nth| headings.item(nth))
         .filter_map(|node| node.dyn_into::<Element>().ok())

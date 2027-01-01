@@ -227,30 +227,30 @@ async fn a_project_only_ada_may_read() -> Guarded {
 }
 
 #[tokio::test]
-async fn whoever_may_read_the_project_follows_its_book() {
+async fn whoever_may_read_the_project_follows_its_work() {
     // given: a project only ada may read
     let guarded = a_project_only_ada_may_read().await;
     let server = guarded.wired.socket_as(account("account_ada"));
     let mut ada = Subscriber::on(&server).await;
 
-    // when: ada follows its live book
-    ada.subscribe("book", "readings", &[("project", PROJECT)])
+    // when: ada follows its live work
+    ada.subscribe("work", "readings", &[("project", PROJECT)])
         .await;
 
     // then: she is following it
-    ada.following("book").await;
+    ada.following("work").await;
 }
 
 #[tokio::test]
-async fn whoever_may_not_read_the_project_cannot_follow_its_book_as_if_it_were_not_there() {
+async fn whoever_may_not_read_the_project_cannot_follow_its_work_as_if_it_were_not_there() {
     // given: a project only ada may read
     let guarded = a_project_only_ada_may_read().await;
     let server = guarded.wired.socket_as(account("account_grace"));
     let mut grace = Subscriber::on(&server).await;
 
-    // when: grace follows its live book
+    // when: grace follows its live work
     grace
-        .subscribe("book", "readings", &[("project", PROJECT)])
+        .subscribe("work", "readings", &[("project", PROJECT)])
         .await;
 
     // then: she is told it is not there
@@ -264,7 +264,7 @@ async fn copy_made_by(server: &TestServer, name: &str) -> String {
         .json(&serde_json::json!({
             "project": PROJECT,
             "name": name,
-            "shared": { "kind": "book" },
+            "shared": { "kind": "work" },
             "open_until": null,
             "deleted_on": null,
         }))
@@ -304,7 +304,7 @@ async fn a_copy_is_made_by_any_member_and_by_nobody_else() {
     let asked = serde_json::json!({
         "project": PROJECT,
         "name": "Ada's copy",
-        "shared": { "kind": "book" },
+        "shared": { "kind": "work" },
         "open_until": null,
         "deleted_on": null,
     });
@@ -401,40 +401,40 @@ async fn a_copy_is_read_by_whoever_may_read_the_project_it_was_made_of() {
 }
 
 #[tokio::test]
-async fn whoever_may_read_the_project_is_shown_its_book() {
+async fn whoever_may_read_the_project_is_shown_its_work() {
     // given: a project only ada may read
     let guarded = a_project_only_ada_may_read().await;
 
-    // when: ada asks for its live book
-    let book = guarded
+    // when: ada asks for its live work
+    let work = guarded
         .ada
         .get(&format!("/readings/live?project={PROJECT}"))
         .await;
 
     // then: she is shown it
-    book.assert_status_ok();
-    assert_eq!(book.json::<Value>()["title"], "The Loom");
+    work.assert_status_ok();
+    assert_eq!(work.json::<Value>()["title"], "The Loom");
 }
 
 #[tokio::test]
-async fn the_book_of_a_project_is_not_there_for_whoever_may_not_read_it() {
+async fn the_work_of_a_project_is_not_there_for_whoever_may_not_read_it() {
     // given: a project only ada may read
     let guarded = a_project_only_ada_may_read().await;
 
-    // when: grace asks for its live book
-    let book = guarded
+    // when: grace asks for its live work
+    let work = guarded
         .grace
         .get(&format!("/readings/live?project={PROJECT}"))
         .expect_failure()
         .await;
 
     // then: it is not there, as for a project that does not exist
-    book.assert_status(StatusCode::NOT_FOUND);
-    assert_eq!(book.json::<Value>()["type"], "not-found");
+    work.assert_status(StatusCode::NOT_FOUND);
+    assert_eq!(work.json::<Value>()["type"], "not-found");
 }
 
 #[tokio::test]
-async fn a_project_in_the_trash_shows_its_book_to_nobody() {
+async fn a_project_in_the_trash_shows_its_work_to_nobody() {
     // given: a project only ada may read
     let guarded = a_project_only_ada_may_read().await;
     // and: the project put in the trash
@@ -445,15 +445,15 @@ async fn a_project_in_the_trash_shows_its_book_to_nobody() {
         .await
         .expect("remembering should succeed");
 
-    // when: ada asks for its live book
-    let book = guarded
+    // when: ada asks for its live work
+    let work = guarded
         .ada
         .get(&format!("/readings/live?project={PROJECT}"))
         .expect_failure()
         .await;
 
     // then: it is not there
-    book.assert_status(StatusCode::NOT_FOUND);
+    work.assert_status(StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
@@ -509,15 +509,15 @@ async fn whom_to_let_in_not_being_known_is_a_failure_not_a_no() {
     // and: who may read it cannot be known
     guarded.access.down.store(true, Ordering::SeqCst);
 
-    // when: ada asks for its live book
-    let book = guarded
+    // when: ada asks for its live work
+    let work = guarded
         .ada
         .get(&format!("/readings/live?project={PROJECT}"))
         .expect_failure()
         .await;
 
     // then: it fails
-    book.assert_status(StatusCode::INTERNAL_SERVER_ERROR);
+    work.assert_status(StatusCode::INTERNAL_SERVER_ERROR);
 }
 
 #[tokio::test]

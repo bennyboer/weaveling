@@ -10,7 +10,6 @@ use crate::feedback::pending::PendingHere;
 use crate::projects::open_project::OpenProject;
 use crate::scenes::model::SceneId;
 use crate::shared::browser::route;
-use crate::writing::book_view;
 use crate::writing::bringing_back;
 use crate::writing::contents;
 use crate::writing::desk::WritingDesk;
@@ -29,8 +28,9 @@ use crate::writing::sharing;
 use crate::writing::side::Side;
 use crate::writing::status_note;
 use crate::writing::typewriter;
+use crate::writing::work_view;
 
-/// The writing view of a project on one side, the book or the loose scenes:
+/// The writing view of a project on one side, the work or the loose scenes:
 /// the desk opened on it with all that goes on around it.
 /// It lands on the scene the address follows, at the asset it asks for, if any.
 pub fn of_project(
@@ -66,12 +66,12 @@ pub fn of_project(
 
     (
         focus::focus_line(desk),
-        book_view::book_view(project, open_project, choosing_by_dragging, desk),
+        work_view::work_view(project, open_project, choosing_by_dragging, desk),
         question::asking(desk),
         bringing_back::bringing_back(desk),
         status_note::status_note(desk),
         inspecting::inspecting(desk, project.get_value()),
-        (side == Side::Book).then(|| contents::contents(desk)),
+        (side == Side::Work).then(|| contents::contents(desk)),
         drawers::drawer_toggles(desk),
         going_back::going_back(desk),
         inspecting::ideas_to_choose(desk),
@@ -97,16 +97,16 @@ fn land_where_asked(
     let navigate = hooks::use_navigate();
 
     Effect::new(move |landed: Option<bool>| {
-        let ready = open.get() && (side == Side::Book || desk.loose.is_known());
+        let ready = open.get() && (side == Side::Work || desk.loose.is_known());
         if landed == Some(true) || !ready {
             return landed.unwrap_or(false);
         }
         let elsewhere = following.clone().filter(|scene| {
-            let in_the_book = untrack(|| desk.structure.holds(scene));
+            let in_the_work = untrack(|| desk.structure.holds(scene));
 
             match side {
-                Side::Book => !in_the_book,
-                Side::Loose => in_the_book,
+                Side::Work => !in_the_work,
+                Side::Loose => in_the_work,
             }
         });
         let project = project.get_value();
@@ -123,7 +123,7 @@ fn land_where_asked(
                     && let Ok(history) = window().history()
                 {
                     let here = match side {
-                        Side::Book => route::writing(&project),
+                        Side::Work => route::writing(&project),
                         Side::Loose => route::loose_scenes(&project),
                     };
                     let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&here));
@@ -139,9 +139,9 @@ fn land_where_asked(
 /// Where a scene asked for on one side is written on the other, at the asset asked for, if any.
 fn on_the_other_side(project: &str, side: Side, scene: &SceneId, asset: Option<&str>) -> String {
     match (side, asset) {
-        (Side::Book, None) => route::loose_scene_at(project, scene),
+        (Side::Work, None) => route::loose_scene_at(project, scene),
         (Side::Loose, None) => route::writing_at(project, scene),
-        (Side::Book, Some(asset)) => route::loose_scene_at_asset(project, scene, asset),
+        (Side::Work, Some(asset)) => route::loose_scene_at_asset(project, scene, asset),
         (Side::Loose, Some(asset)) => route::writing_at_asset(project, scene, asset),
     }
 }

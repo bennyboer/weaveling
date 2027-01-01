@@ -100,7 +100,7 @@ async fn a_chapter(wired: &Wired, outline: &OutlineId, titled_as: &str) -> Secti
         .section
 }
 
-async fn a_book_holding(wired: &Wired, scenes: &[&str]) -> (OutlineId, SectionId) {
+async fn a_work_holding(wired: &Wired, scenes: &[&str]) -> (OutlineId, SectionId) {
     let outline = wired
         .outlines
         .open("project_1", &eventsourcing::an_author())
@@ -133,13 +133,13 @@ async fn a_book_holding(wired: &Wired, scenes: &[&str]) -> (OutlineId, SectionId
 
 #[tokio::test]
 async fn attaching_a_scene_puts_it_in_the_index() {
-    // given: no book holding a scene
+    // given: no work holding a scene
     let wired = a_workbench().await;
 
-    // when: a scene is attached to a book
-    let (outline, _) = a_book_holding(&wired, &["scene_1"]).await;
+    // when: a scene is attached to a work
+    let (outline, _) = a_work_holding(&wired, &["scene_1"]).await;
 
-    // then: the index finds the book by the scene
+    // then: the index finds the work by the scene
     assert_eq!(
         outlines_holding(&wired, a_scene("scene_1")).await,
         vec![outline]
@@ -148,9 +148,9 @@ async fn attaching_a_scene_puts_it_in_the_index() {
 
 #[tokio::test]
 async fn detaching_a_scene_takes_it_out_of_the_index() {
-    // given: a book holding a scene
+    // given: a work holding a scene
     let wired = a_workbench().await;
-    let (outline, _) = a_book_holding(&wired, &["scene_1"]).await;
+    let (outline, _) = a_work_holding(&wired, &["scene_1"]).await;
 
     // when: the scene is detached
     wired
@@ -165,7 +165,7 @@ async fn detaching_a_scene_takes_it_out_of_the_index() {
         .expect("detaching should succeed");
     wired.settle().await;
 
-    // then: the index finds no book by it
+    // then: the index finds no work by it
     assert!(
         outlines_holding(&wired, a_scene("scene_1"))
             .await
@@ -175,9 +175,9 @@ async fn detaching_a_scene_takes_it_out_of_the_index() {
 
 #[tokio::test]
 async fn removing_a_section_takes_its_scenes_out_of_the_index() {
-    // given: a book holding a scene in a chapter
+    // given: a work holding a scene in a chapter
     let wired = a_workbench().await;
-    let (outline, chapter) = a_book_holding(&wired, &["scene_1"]).await;
+    let (outline, chapter) = a_work_holding(&wired, &["scene_1"]).await;
 
     // when: the chapter is removed
     wired
@@ -192,7 +192,7 @@ async fn removing_a_section_takes_its_scenes_out_of_the_index() {
         .expect("removing should succeed");
     wired.settle().await;
 
-    // then: the index finds no book by the scene
+    // then: the index finds no work by the scene
     assert!(
         outlines_holding(&wired, a_scene("scene_1"))
             .await
@@ -202,8 +202,8 @@ async fn removing_a_section_takes_its_scenes_out_of_the_index() {
 }
 
 #[tokio::test]
-async fn the_index_hears_everything_that_changes_what_the_book_holds() {
-    // expect: the index hears everything that changes what a book holds
+async fn the_index_hears_everything_that_changes_what_the_work_holds() {
+    // expect: the index hears everything that changes what a work holds
     let wired = a_workbench().await;
 
     for changing in [ATTACHED, DETACHED, SECTION_REMOVED] {
@@ -211,7 +211,7 @@ async fn the_index_hears_everything_that_changes_what_the_book_holds() {
             wired
                 .indexer
                 .hears(&RoutingKey::parse(changing).expect("a declared key is fine")),
-            "{changing} changes which scenes are in the book, so the index must hear it"
+            "{changing} changes which scenes are in the work, so the index must hear it"
         );
     }
     // and: nothing that only rearranges it
@@ -226,8 +226,8 @@ async fn the_index_hears_everything_that_changes_what_the_book_holds() {
 }
 
 #[tokio::test]
-async fn the_catalog_projector_hears_only_a_book_being_started() {
-    // expect: the catalog hears a book being started
+async fn the_catalog_projector_hears_only_a_work_being_started() {
+    // expect: the catalog hears a work being started
     let wired = a_workbench().await;
 
     assert!(
@@ -246,8 +246,8 @@ async fn the_catalog_projector_hears_only_a_book_being_started() {
     }
 }
 
-async fn a_book_noting(wired: &Wired, idea: &str) -> (OutlineId, SectionId) {
-    let (outline, chapter) = a_book_holding(wired, &["scene_1"]).await;
+async fn a_work_noting(wired: &Wired, idea: &str) -> (OutlineId, SectionId) {
+    let (outline, chapter) = a_work_holding(wired, &["scene_1"]).await;
 
     wired
         .outlines
@@ -268,14 +268,14 @@ async fn a_book_noting(wired: &Wired, idea: &str) -> (OutlineId, SectionId) {
 
 #[tokio::test]
 async fn a_note_is_in_the_index_so_its_idea_can_find_it_again() {
-    // given: a book noting an idea
+    // given: a work noting an idea
     let wired = a_workbench().await;
-    let (outline, _) = a_book_noting(&wired, "idea_1").await;
+    let (outline, _) = a_work_noting(&wired, "idea_1").await;
 
-    // when: books holding the idea are looked for
+    // when: works holding the idea are looked for
     let holding = outlines_holding(&wired, an_idea("idea_1")).await;
 
-    // then: the book is found
+    // then: the work is found
     assert_eq!(
         holding,
         vec![outline],
@@ -285,10 +285,10 @@ async fn a_note_is_in_the_index_so_its_idea_can_find_it_again() {
 }
 
 #[tokio::test]
-async fn a_deleted_idea_leaves_the_book() {
-    // given: a book noting an idea beside a scene
+async fn a_deleted_idea_leaves_the_work() {
+    // given: a work noting an idea beside a scene
     let wired = a_workbench().await;
-    let (outline, chapter) = a_book_noting(&wired, "idea_1").await;
+    let (outline, chapter) = a_work_noting(&wired, "idea_1").await;
 
     // when: the idea's deletion is heard
     wired
@@ -298,7 +298,7 @@ async fn a_deleted_idea_leaves_the_book() {
         .expect("tidying should succeed");
     wired.settle().await;
 
-    // then: the book holds only the scene
+    // then: the work holds only the scene
     let standing = wired
         .outlines
         .read(&outline.to_string(), &eventsourcing::an_author())
@@ -313,9 +313,9 @@ async fn a_deleted_idea_leaves_the_book() {
 
 #[tokio::test]
 async fn deleting_an_idea_leaves_the_scenes_alone() {
-    // given: a book noting an idea beside a scene
+    // given: a work noting an idea beside a scene
     let wired = a_workbench().await;
-    let (outline, chapter) = a_book_noting(&wired, "idea_1").await;
+    let (outline, chapter) = a_work_noting(&wired, "idea_1").await;
 
     // when: the idea's deletion is heard
     wired
@@ -325,7 +325,7 @@ async fn deleting_an_idea_leaves_the_scenes_alone() {
         .expect("tidying should succeed");
     wired.settle().await;
 
-    // then: the book still reads the scene
+    // then: the work still reads the scene
     let standing = wired
         .outlines
         .read(&outline.to_string(), &eventsourcing::an_author())
@@ -334,7 +334,7 @@ async fn deleting_an_idea_leaves_the_scenes_alone() {
     assert_eq!(
         standing.state.reading_order().len(),
         1,
-        "ideas are disposable and scenes are the book, so throwing one away must never \
+        "ideas are disposable and scenes are the work, so throwing one away must never \
          reach the other"
     );
     // and: its chapter still holds it
@@ -343,9 +343,9 @@ async fn deleting_an_idea_leaves_the_scenes_alone() {
 
 #[tokio::test]
 async fn hearing_the_same_discard_twice_is_harmless() {
-    // given: a book noting an idea
+    // given: a work noting an idea
     let wired = a_workbench().await;
-    a_book_noting(&wired, "idea_1").await;
+    a_work_noting(&wired, "idea_1").await;
 
     // then: hearing its discard twice succeeds each time
     for _ in 0..2 {
@@ -358,17 +358,17 @@ async fn hearing_the_same_discard_twice_is_harmless() {
 }
 
 #[tokio::test]
-async fn deleting_an_idea_no_book_ever_noted_is_harmless() {
-    // given: a book noting an idea
+async fn deleting_an_idea_no_work_ever_noted_is_harmless() {
+    // given: a work noting an idea
     let wired = a_workbench().await;
-    a_book_noting(&wired, "idea_1").await;
+    a_work_noting(&wired, "idea_1").await;
 
     // then: hearing the deletion of another idea succeeds
     wired
         .on_idea_deleted
         .handle(&deleted("idea_elsewhere"))
         .await
-        .expect("an idea in no book is nothing to do");
+        .expect("an idea in no work is nothing to do");
 }
 
 async fn attached_as_published(wired: &Wired, outline: &OutlineId) -> Message {
@@ -379,16 +379,16 @@ async fn attached_as_published(wired: &Wired, outline: &OutlineId) -> Message {
         .expect("reading should succeed")
         .into_iter()
         .find(|recorded| matches!(recorded.event, OutlineEvent::Attached { .. }))
-        .expect("something was attached to the book");
+        .expect("something was attached to the work");
 
     outline_messaging::message_for(&recorded).expect("an attachment is published")
 }
 
 #[tokio::test]
 async fn a_deleted_scene_is_let_go_of_in_the_name_of_the_system() {
-    // given: a book holding a scene
+    // given: a work holding a scene
     let wired = a_workbench().await;
-    let (outline, _) = a_book_holding(&wired, &["scene_1"]).await;
+    let (outline, _) = a_work_holding(&wired, &["scene_1"]).await;
 
     // when: the scene's deletion is heard
     wired
@@ -398,7 +398,7 @@ async fn a_deleted_scene_is_let_go_of_in_the_name_of_the_system() {
         .expect("tidying should succeed");
     wired.settle().await;
 
-    // then: the book lets go of it in the system's name
+    // then: the work lets go of it in the system's name
     let recorded = wired
         .store
         .read_from(None, &AggregateId::from(&outline), KIND, Version::ZERO)
@@ -416,9 +416,9 @@ async fn a_deleted_scene_is_let_go_of_in_the_name_of_the_system() {
 
 #[tokio::test]
 async fn letting_go_in_the_name_of_the_system_does_not_wait_on_knowing_whom_to_let_in() {
-    // given: a book holding a scene
+    // given: a work holding a scene
     let wired = a_workbench().await;
-    a_book_holding(&wired, &["scene_1"]).await;
+    a_work_holding(&wired, &["scene_1"]).await;
     // and: whom to let in cannot be known
     wired.access.down.store(true, Ordering::Release);
 
@@ -432,7 +432,7 @@ async fn letting_go_in_the_name_of_the_system_does_not_wait_on_knowing_whom_to_l
         .expect("the system may let go whatever is known of who else may");
     wired.settle().await;
 
-    // then: the index finds no book by the scene
+    // then: the index finds no work by the scene
     assert!(
         outlines_holding(&wired, a_scene("scene_1"))
             .await
@@ -442,13 +442,13 @@ async fn letting_go_in_the_name_of_the_system_does_not_wait_on_knowing_whom_to_l
 }
 
 #[tokio::test]
-async fn a_late_attachment_does_not_bring_back_what_a_discarded_book_held() {
-    // given: a book holding a scene
+async fn a_late_attachment_does_not_bring_back_what_a_discarded_work_held() {
+    // given: a work holding a scene
     let wired = a_workbench().await;
-    let (outline, _) = a_book_holding(&wired, &["scene_1"]).await;
+    let (outline, _) = a_work_holding(&wired, &["scene_1"]).await;
     // and: its attaching as published
     let late = attached_as_published(&wired, &outline).await;
-    // and: the book discarded with its project
+    // and: the work discarded with its project
     wired
         .outlines
         .sweep("project_1")
@@ -463,20 +463,20 @@ async fn a_late_attachment_does_not_bring_back_what_a_discarded_book_held() {
         .await
         .expect("an attachment tried again after the discard is not a failure");
 
-    // then: the index finds no book by the scene
+    // then: the index finds no work by the scene
     assert!(
         outlines_holding(&wired, a_scene("scene_1"))
             .await
             .is_empty(),
-        "a discarded book still lists what it held, so reading it back must not put that in the index again"
+        "a discarded work still lists what it held, so reading it back must not put that in the index again"
     );
 }
 
 #[tokio::test]
-async fn deleting_an_idea_still_indexed_in_a_discarded_book_is_harmless() {
-    // given: a discarded book
+async fn deleting_an_idea_still_indexed_in_a_discarded_work_is_harmless() {
+    // given: a discarded work
     let wired = a_workbench().await;
-    let (outline, _) = a_book_holding(&wired, &[]).await;
+    let (outline, _) = a_work_holding(&wired, &[]).await;
     wired
         .outlines
         .sweep("project_1")
@@ -511,7 +511,7 @@ async fn deleting_an_idea_still_indexed_in_a_discarded_book_is_harmless() {
         }))
         .await
         .expect(
-            "a discarded book has nothing left to detach, so this must not end among the refusals",
+            "a discarded work has nothing left to detach, so this must not end among the refusals",
         );
 }
 
@@ -544,10 +544,10 @@ fn scene_deleted(scene: &str) -> Message {
 }
 
 #[tokio::test]
-async fn a_deleted_scene_is_taken_out_of_the_book() {
-    // given: a book holding two scenes
+async fn a_deleted_scene_is_taken_out_of_the_work() {
+    // given: a work holding two scenes
     let wired = a_workbench().await;
-    let (outline, chapter) = a_book_holding(&wired, &["scene_1", "scene_2"]).await;
+    let (outline, chapter) = a_work_holding(&wired, &["scene_1", "scene_2"]).await;
 
     // when: the deletion of one is heard
     wired
@@ -557,7 +557,7 @@ async fn a_deleted_scene_is_taken_out_of_the_book() {
         .expect("taking it out should succeed");
     wired.settle().await;
 
-    // then: the book holds only the other
+    // then: the work holds only the other
     let standing = wired
         .outlines
         .read(&outline.to_string(), &eventsourcing::an_author())
@@ -566,7 +566,7 @@ async fn a_deleted_scene_is_taken_out_of_the_book() {
     assert_eq!(
         standing.state.attachments_in(&chapter),
         vec![a_scene("scene_2")],
-        "a book that still held a deleted scene would point at nothing"
+        "a work that still held a deleted scene would point at nothing"
     );
 }
 
@@ -595,8 +595,8 @@ async fn placed_but_not_yet_indexed(wired: &Wired, held: Attachment) -> (Outline
 }
 
 #[tokio::test]
-async fn a_scene_deleted_before_its_placement_was_indexed_still_leaves_the_book() {
-    // given: a scene placed in a book before the index heard of it
+async fn a_scene_deleted_before_its_placement_was_indexed_still_leaves_the_work() {
+    // given: a scene placed in a work before the index heard of it
     let wired = a_workbench().await;
     let (outline, chapter) = placed_but_not_yet_indexed(&wired, a_scene("scene_1")).await;
 
@@ -608,7 +608,7 @@ async fn a_scene_deleted_before_its_placement_was_indexed_still_leaves_the_book(
         .expect("hearing the deletion first should succeed");
     wired.settle().await;
 
-    // then: the book holds nothing
+    // then: the work holds nothing
     let standing = wired
         .outlines
         .read(&outline.to_string(), &eventsourcing::an_author())
@@ -621,8 +621,8 @@ async fn a_scene_deleted_before_its_placement_was_indexed_still_leaves_the_book(
 }
 
 #[tokio::test]
-async fn an_idea_deleted_before_its_placement_was_indexed_still_leaves_the_book() {
-    // given: an idea placed in a book before the index heard of it
+async fn an_idea_deleted_before_its_placement_was_indexed_still_leaves_the_work() {
+    // given: an idea placed in a work before the index heard of it
     let wired = a_workbench().await;
     let (outline, chapter) = placed_but_not_yet_indexed(&wired, an_idea("idea_1")).await;
 
@@ -634,7 +634,7 @@ async fn an_idea_deleted_before_its_placement_was_indexed_still_leaves_the_book(
         .expect("hearing the discard first should succeed");
     wired.settle().await;
 
-    // then: the book holds nothing
+    // then: the work holds nothing
     let standing = wired
         .outlines
         .read(&outline.to_string(), &eventsourcing::an_author())
@@ -648,9 +648,9 @@ async fn an_idea_deleted_before_its_placement_was_indexed_still_leaves_the_book(
 
 #[tokio::test]
 async fn hearing_the_same_scene_deletion_twice_is_harmless() {
-    // given: a book holding a scene
+    // given: a work holding a scene
     let wired = a_workbench().await;
-    a_book_holding(&wired, &["scene_1"]).await;
+    a_work_holding(&wired, &["scene_1"]).await;
 
     // then: hearing its deletion twice succeeds each time
     for _ in 0..2 {
@@ -663,17 +663,17 @@ async fn hearing_the_same_scene_deletion_twice_is_harmless() {
 }
 
 #[tokio::test]
-async fn deleting_a_scene_no_book_held_is_harmless() {
-    // given: a book holding a scene
+async fn deleting_a_scene_no_work_held_is_harmless() {
+    // given: a work holding a scene
     let wired = a_workbench().await;
-    a_book_holding(&wired, &["scene_1"]).await;
+    a_work_holding(&wired, &["scene_1"]).await;
 
-    // then: hearing the deletion of a scene no book holds succeeds
+    // then: hearing the deletion of a scene no work holds succeeds
     wired
         .on_scene_deleted
         .handle(&scene_deleted("scene_never_placed"))
         .await
-        .expect("a scene outside every book is not a failure");
+        .expect("a scene outside every work is not a failure");
 }
 
 #[tokio::test]
@@ -705,7 +705,7 @@ async fn the_scene_deletion_listener_hears_only_deletions() {
         !wired
             .on_scene_deleted
             .hears(&RoutingKey::parse("scene.idea-linked").expect("a plain key is fine")),
-        "linking an idea leaves a scene where it is in the book"
+        "linking an idea leaves a scene where it is in the work"
     );
 }
 
@@ -744,9 +744,9 @@ async fn a_tombstone_is_laid_when_the_idea_was_deleted_or_the_scene_deleted() {
 
 #[tokio::test]
 async fn a_deletion_lays_the_tombstone_and_leaves_detaching_to_a_follow_up() {
-    // given: a book holding a scene
+    // given: a work holding a scene
     let wired = a_workbench().await;
-    let (outline, chapter) = a_book_holding(&wired, &["scene_1"]).await;
+    let (outline, chapter) = a_work_holding(&wired, &["scene_1"]).await;
 
     // when: the scene's deletion is heard
     wired
@@ -755,7 +755,7 @@ async fn a_deletion_lays_the_tombstone_and_leaves_detaching_to_a_follow_up() {
         .await
         .expect("the listener should take this message");
 
-    // then: the book still holds it
+    // then: the work still holds it
     assert_eq!(
         wired
             .outlines
@@ -810,10 +810,10 @@ async fn a_deletion_whose_hearing_does_not_commit_lays_no_tombstone_and_asks_not
 }
 
 #[tokio::test]
-async fn a_book_holding_several_gone_scenes_lets_go_of_them_one_hearing_after_another() {
-    // given: a book holding three scenes, two of them gone
+async fn a_work_holding_several_gone_scenes_lets_go_of_them_one_hearing_after_another() {
+    // given: a work holding three scenes, two of them gone
     let wired = a_workbench().await;
-    let (outline, chapter) = a_book_holding(&wired, &["scene_1", "scene_2", "scene_3"]).await;
+    let (outline, chapter) = a_work_holding(&wired, &["scene_1", "scene_2", "scene_3"]).await;
     for scene in ["scene_1", "scene_2"] {
         wired
             .outlines
@@ -822,7 +822,7 @@ async fn a_book_holding_several_gone_scenes_lets_go_of_them_one_hearing_after_an
             .expect("laying a tombstone should succeed");
     }
 
-    // when: the book is asked to let go of the gone
+    // when: the work is asked to let go of the gone
     wired
         .detaching_the_gone
         .handle(&asked_to_detach_the_gone(&outline))
@@ -844,7 +844,7 @@ async fn a_book_holding_several_gone_scenes_lets_go_of_them_one_hearing_after_an
     assert_eq!(
         held(&wired).await.len(),
         2,
-        "one scene is detached in a hearing, as two detaches on one book would collide in one transaction"
+        "one scene is detached in a hearing, as two detaches on one work would collide in one transaction"
     );
     // when: what that asks for next is heard
     wired.settle().await;
@@ -853,6 +853,6 @@ async fn a_book_holding_several_gone_scenes_lets_go_of_them_one_hearing_after_an
     assert_eq!(
         held(&wired).await,
         vec![a_scene("scene_3")],
-        "the detach's own event asks the book to let go of the next"
+        "the detach's own event asks the work to let go of the next"
     );
 }

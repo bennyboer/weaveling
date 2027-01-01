@@ -8,7 +8,7 @@ use eventsourcing::{AccountId, Agent, GuestId, Version};
 use guests_contract::{JOINED, LET_BACK_IN, SHUT_OUT};
 use guests_support::{KnownGuestAccess, Subject};
 use messaging::Message;
-use readings_catalog::InMemoryKnownBooks;
+use readings_catalog::InMemoryKnownWorks;
 use readings_contract::{
     ContentsDTO, ExtentDTO, ListedReadingCopyDTO, MakeReadingCopyRequest, PartDTO, ReadingCopyDTO,
     SharedDTO, refused,
@@ -42,14 +42,14 @@ async fn readings() -> Readings {
     .await
 }
 
-/// The readings as `readings` sets them up, but keeping the books they hear of in place of the sample book.
-async fn readings_keeping_books() -> Readings {
+/// The readings as `readings` sets them up, but keeping the works they hear of in place of the sample work.
+async fn readings_keeping_works() -> Readings {
     let clock = Arc::new(FixedClock::new(started()));
     let sample = Bench::sample(clock.clone());
     let wired = Bench {
         access: Arc::new(InMemoryAccess::new()),
         with_accounts: true,
-        books: Arc::new(InMemoryKnownBooks::new(sample.tombstones.clone())),
+        works: Arc::new(InMemoryKnownWorks::new(sample.tombstones.clone())),
         ..sample
     }
     .wired()
@@ -273,11 +273,11 @@ fn details_in(language: &str, version: u64) -> Message {
 #[tokio::test]
 async fn a_copy_holds_the_language_of_the_work_as_it_was_when_the_copy_was_made() {
     // given: the loom kept with its title, written in German
-    let readings = readings_keeping_books().await;
+    let readings = readings_keeping_works().await;
     readings
         .wired
         .readings
-        .remember_book_title(None, LOOM, "Der Webstuhl", 1)
+        .remember_work_title(None, LOOM, "Der Webstuhl", 1)
         .await
         .expect("keeping the title should succeed");
     readings.wired.told(details_in("de", 2)).await;
@@ -286,7 +286,7 @@ async fn a_copy_holds_the_language_of_the_work_as_it_was_when_the_copy_was_made(
     let response = readings
         .hedy()
         .post("/readings/copies")
-        .json(&asked_for("For Lena", SharedDTO::Book))
+        .json(&asked_for("For Lena", SharedDTO::Work))
         .await;
     response.assert_status(StatusCode::CREATED);
     let made = response.json::<ListedReadingCopyDTO>();

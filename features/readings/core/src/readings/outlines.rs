@@ -18,7 +18,7 @@ pub struct ToldSection {
 }
 
 impl ReadingsCore {
-    /// Keeps a book's sections as the outline told them at a version.
+    /// Keeps a work's sections as the outline told them at a version.
     /// The sections come in reading order, each after its parent.
     pub async fn remember_outline(
         &self,
@@ -32,7 +32,7 @@ impl ReadingsCore {
 
         transactions::joining!(&*self.transactions, within, |transaction| {
             if self
-                .books
+                .works
                 .keep_outline(transaction, &project, &outlined, version)
                 .await?
             {
@@ -43,8 +43,8 @@ impl ReadingsCore {
         })
     }
 
-    /// Keeps a book's title as the projects feature named the project at a version.
-    pub async fn remember_book_title(
+    /// Keeps a work's title as the projects feature named the project at a version.
+    pub async fn remember_work_title(
         &self,
         within: Option<&mut Transaction>,
         project: &str,
@@ -55,7 +55,7 @@ impl ReadingsCore {
 
         transactions::joining!(&*self.transactions, within, |transaction| {
             if self
-                .books
+                .works
                 .keep_title(transaction, &project, title, version)
                 .await?
             {
@@ -66,8 +66,8 @@ impl ReadingsCore {
         })
     }
 
-    /// Keeps the language a book is written in, as the project's details named it at a version.
-    pub async fn remember_book_language(
+    /// Keeps the language a work is written in, as the project's details named it at a version.
+    pub async fn remember_work_language(
         &self,
         within: Option<&mut Transaction>,
         project: &str,
@@ -77,7 +77,7 @@ impl ReadingsCore {
         let project = ProjectLink::from(project);
 
         transactions::joining!(&*self.transactions, within, |transaction| {
-            self.books
+            self.works
                 .keep_language(transaction, &project, language, version)
                 .await?;
 
@@ -85,16 +85,16 @@ impl ReadingsCore {
         })
     }
 
-    /// Forgets the book of a project that was deleted, or whose outline was discarded.
-    pub async fn forget_book(
+    /// Forgets the work of a project that was deleted, or whose outline was discarded.
+    pub async fn forget_work(
         &self,
         within: Option<&mut Transaction>,
         project: &str,
         at: OffsetDateTime,
     ) -> Result<(), ReadingsError> {
         transactions::joining!(&*self.transactions, within, |transaction| {
-            self.books
-                .forget_book(transaction, &ProjectLink::from(project), at)
+            self.works
+                .forget_work(transaction, &ProjectLink::from(project), at)
                 .await?;
 
             Ok(())

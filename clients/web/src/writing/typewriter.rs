@@ -95,7 +95,7 @@ fn caret_line() -> Option<f64> {
 
 const LEAST_ROOM_ABOVE: f64 = 56.0;
 
-fn book() -> Option<HtmlElement> {
+fn work() -> Option<HtmlElement> {
     document()
         .query_selector("article.writing")
         .ok()??
@@ -104,10 +104,10 @@ fn book() -> Option<HtmlElement> {
 }
 
 fn make_room_above() {
-    let Some(book) = book() else {
+    let Some(work) = work() else {
         return;
     };
-    let Some(first) = book.query_selector(".heading, .ProseMirror").ok().flatten() else {
+    let Some(first) = work.query_selector(".heading, .ProseMirror").ok().flatten() else {
         return;
     };
     let (Some(height), Ok(scrolled)) = (
@@ -120,7 +120,7 @@ fn make_room_above() {
         return;
     };
     let room = window()
-        .get_computed_style(&book)
+        .get_computed_style(&work)
         .ok()
         .flatten()
         .and_then(|style| style.get_property_value("padding-top").ok())
@@ -130,13 +130,13 @@ fn make_room_above() {
     let in_the_page = line.top() + scrolled + line.height().min(64.0) / 2.0;
     let wanted = (room + height / 2.0 - in_the_page).max(LEAST_ROOM_ABOVE);
 
-    _ = book
+    _ = work
         .style()
         .set_property("padding-top", &format!("{wanted}px"));
 }
 
 fn let_room_above_go() {
-    if let Some(book) = book() {
-        _ = book.style().remove_property("padding-top");
+    if let Some(work) = work() {
+        _ = work.style().remove_property("padding-top");
     }
 }

@@ -306,7 +306,7 @@ async fn a_project_larger_than_one_batch_is_swept_batch_by_batch() {
         wired.still_listed().await,
         0,
         "a sweep bounded at two ideas must carry itself on until the project is empty, \
-         or a book of thousands is swept only as far as its first batch"
+         or a work of thousands is swept only as far as its first batch"
     );
     // and: the sweep carried on once per full batch
     assert_eq!(

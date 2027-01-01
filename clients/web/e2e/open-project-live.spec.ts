@@ -66,10 +66,10 @@ test("the open project's name follows another author's rename without asking aga
   expect(asks()).toBe(1);
 });
 
-test("the book's language follows another author's change of the details", async ({
+test("the work's language follows another author's change of the details", async ({
   page,
 }) => {
-  // given: an open project followed live, its book in english
+  // given: an open project followed live, its work in english
   const { asks, project } = await anOpenProjectFollowedLive(
     page,
     "OpenDetails",
@@ -89,7 +89,7 @@ test("the book's language follows another author's change of the details", async
     { "If-Match": `"${now.version}"` },
   );
 
-  // then: the book follows
+  // then: the work follows
   await expect(flow(page)).toHaveAttribute("lang", "de");
   // and: the project is not asked for again
   expect(asks()).toBe(1);

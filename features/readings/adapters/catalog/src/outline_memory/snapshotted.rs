@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use snapshots::{Snapshotted, Unreadable};
 
-use super::{Book, Books, InMemoryKnownBooks};
+use super::{InMemoryKnownWorks, Work, Works};
 
 #[derive(Serialize, Deserialize)]
 struct Written {
@@ -27,24 +27,24 @@ struct WrittenSection {
     scenes: Vec<String>,
 }
 
-/// Every book known: its title, its language and its outline, each with the version it was kept at.
-/// The tombstones of deleted books are written with the feature's tombstones.
-impl Snapshotted for InMemoryKnownBooks {
+/// Every work known: its title, its language and its outline, each with the version it was kept at.
+/// The tombstones of deleted works are written with the feature's tombstones.
+impl Snapshotted for InMemoryKnownWorks {
     fn held(&self) -> Value {
         let written: Vec<Written> = self
             .read()
             .iter()
-            .map(|(project, book)| Written {
+            .map(|(project, work)| Written {
                 project: project.to_string(),
-                title: book.title.as_ref().map(|(title, version)| AtVersion {
+                title: work.title.as_ref().map(|(title, version)| AtVersion {
                     kept: title.clone(),
                     version: *version,
                 }),
-                language: book.language.as_ref().map(|(language, version)| AtVersion {
+                language: work.language.as_ref().map(|(language, version)| AtVersion {
                     kept: language.clone(),
                     version: *version,
                 }),
-                outline: book.outline.as_ref().map(|(sections, version)| AtVersion {
+                outline: work.outline.as_ref().map(|(sections, version)| AtVersion {
                     kept: sections.iter().map(written_section).collect(),
                     version: *version,
                 }),
@@ -56,12 +56,12 @@ impl Snapshotted for InMemoryKnownBooks {
 
     fn put_back(&self, held: Value) -> Result<(), Unreadable> {
         let written: Vec<Written> = snapshots::read(held)?;
-        let books: Books = written
+        let works: Works = written
             .into_iter()
             .map(|each| {
                 (
                     ProjectLink::from(each.project),
-                    Book {
+                    Work {
                         title: each.title.map(|title| (title.kept, title.version)),
                         language: each
                             .language
@@ -76,7 +76,7 @@ impl Snapshotted for InMemoryKnownBooks {
                 )
             })
             .collect();
-        *self.write() = books;
+        *self.write() = works;
 
         Ok(())
     }

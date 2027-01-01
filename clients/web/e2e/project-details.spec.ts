@@ -1,8 +1,8 @@
 import { test, expect, type Page } from "./support/test";
 
 import { aNewProject, API, openView, views } from "./support/shell";
-import { aBookWithScenes } from "./support/book";
-import { projectOf, theBookIsIn } from "./support/writing";
+import { aWorkWithScenes } from "./support/work";
+import { projectOf, theWorkIsIn } from "./support/writing";
 import { routingLive } from "./support/live";
 
 const masthead = (page: Page) => page.getByRole("heading", { level: 1 });
@@ -126,15 +126,15 @@ test("a title left as it was is not renamed", async ({ page }) => {
   expect(renames).toEqual([]);
 });
 
-test("the book takes its new language without leaving the writing view", async ({
+test("the work takes its new language without leaving the writing view", async ({
   page,
 }) => {
-  // given: a book open in the writing view
+  // given: a work open in the writing view
   await aNewProject(page, "Relanguaged");
-  await aBookWithScenes(page, { "Part One": 1 });
+  await aWorkWithScenes(page, { "Part One": 1 });
   await openView(page, "Write");
-  const book = page.getByRole("article", { name: "The work" });
-  await expect(book.locator(".scene .ProseMirror")).toHaveCount(1);
+  const work = page.getByRole("article", { name: "The work" });
+  await expect(work.locator(".scene .ProseMirror")).toHaveCount(1);
 
   // when: its language is changed in the details
   await openTheProjectDetails(page);
@@ -144,8 +144,8 @@ test("the book takes its new language without leaving the writing view", async (
   await projectDetails(page).getByRole("button", { name: "Save" }).click();
   await changeTheMarks(page).click();
 
-  // then: the book takes it there
-  await expect(book).toHaveAttribute("lang", "fr");
+  // then: the work takes it there
+  await expect(work).toHaveAttribute("lang", "fr");
 });
 
 test("a title the server refuses is told inside the dialog, which stays", async ({
@@ -296,7 +296,7 @@ test("a long name is cut short in the masthead, and told in full on hover", asyn
   ).toBe(true);
 });
 
-test("the quotation marks follow the book's language until a style is chosen", async ({
+test("the quotation marks follow the work's language until a style is chosen", async ({
   page,
 }) => {
   // given: the details open
@@ -328,7 +328,7 @@ test("the quotation marks follow the book's language until a style is chosen", a
   expect(found.quotation, "following the language stores no style").toBe(null);
 });
 
-test("a quotation style chosen for the book is kept", async ({ page }) => {
+test("a quotation style chosen for the work is kept", async ({ page }) => {
   // given: the details open
   await aNewProject(page, "QuotingChosen");
   await openTheProjectDetails(page);
@@ -386,9 +386,9 @@ test("new quotation marks are asked about first, and Back keeps the details open
 test("details that leave the marks as they look are saved without asking", async ({
   page,
 }) => {
-  // given: a book in german, its details open
+  // given: a work in german, its details open
   await aNewProject(page, "NotAsked");
-  await theBookIsIn(page, "de");
+  await theWorkIsIn(page, "de");
   await openTheProjectDetails(page);
   // and: a language chosen that quotes alike
   await projectDetails(page)
@@ -406,15 +406,15 @@ test("details that leave the marks as they look are saved without asking", async
   expect((await onServer(page)).language).toBe("da");
 });
 
-test("confirmed, the dialog follows the book being rewritten until every scene is done", async ({
+test("confirmed, the dialog follows the work being rewritten until every scene is done", async ({
   page,
 }) => {
-  // given: a book of three scenes, its details open on new quotation marks
+  // given: a work of three scenes, its details open on new quotation marks
   const live = await routingLive(page, { withheld: ["quotation-restylings"] });
   const tell = (event: object) =>
     live.tell("quotation-restylings", { version: 1, event });
   await aNewProject(page, "Followed");
-  await aBookWithScenes(page, { "Part One": 3 });
+  await aWorkWithScenes(page, { "Part One": 3 });
   await page.route("**/api/scenes/quotation-restylings/*", (route) =>
     route.fulfill({
       json: { change: 1_000_000, total: 3, done: 1, finished: false },
@@ -457,9 +457,9 @@ test("confirmed, the dialog follows the book being rewritten until every scene i
 test("with nothing standing in for the server, the dialog follows a real rewriting to its end", async ({
   page,
 }) => {
-  // given: a book of three scenes, its details open on new quotation marks
+  // given: a work of three scenes, its details open on new quotation marks
   await aNewProject(page, "FollowedForReal");
-  await aBookWithScenes(page, { "Part One": 3 });
+  await aWorkWithScenes(page, { "Part One": 3 });
   await openTheProjectDetails(page);
   await projectDetails(page)
     .getByLabel(/^Quotation marks/)

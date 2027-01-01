@@ -308,7 +308,7 @@ mod tests {
         WorkedWith {
             account: AccountId::from(account.to_owned()),
             name: name.to_owned(),
-            projects: vec!["Book".to_owned()],
+            projects: vec!["Work".to_owned()],
         }
     }
 

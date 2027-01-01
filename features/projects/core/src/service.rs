@@ -7,7 +7,7 @@ use eventsourcing::{
 use time::OffsetDateTime;
 use transactions::{Transaction, Transactions};
 
-use crate::details::{BookLanguage, ProjectDescription, ProjectDetails, QuotationMarks};
+use crate::details::{ProjectDescription, ProjectDetails, QuotationMarks, WorkLanguage};
 use crate::error::ProjectsError;
 use crate::id::ProjectId;
 use crate::name::ProjectName;
@@ -248,7 +248,7 @@ pub struct RawDetails<'a> {
 impl RawDetails<'_> {
     fn checked(&self) -> Result<ProjectDetails, ProjectsError> {
         Ok(ProjectDetails {
-            language: chosen(self.language).map(BookLanguage::new).transpose()?,
+            language: chosen(self.language).map(WorkLanguage::new).transpose()?,
             quotation: chosen(self.quotation)
                 .map(QuotationMarks::new)
                 .transpose()?,

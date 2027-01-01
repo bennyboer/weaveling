@@ -27,16 +27,16 @@ impl CatalogError {
     }
 }
 
-/// The book as its outline holds it: its title, the language it is written in, and its sections in reading order.
+/// The work as its outline holds it: its title, the language it is written in, and its sections in reading order.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BookOutline {
+pub struct WorkOutline {
     pub title: String,
     /// The language tag the project's details name, if any.
     pub language: Option<String>,
     pub sections: Vec<OutlinedSection>,
 }
 
-impl BookOutline {
+impl WorkOutline {
     /// The outline without the scenes that lie in the trash, each section kept.
     pub fn leaving_out(mut self, in_the_trash: &HashSet<SceneLink>) -> Self {
         for section in &mut self.sections {
@@ -64,20 +64,20 @@ pub struct OutlinedSection {
     pub scenes: Vec<SceneLink>,
 }
 
-/// The outline of each project's book, the project's name as its title and the language its details name,
+/// The outline of each project's work, the project's name as its title and the language its details name,
 /// kept by the readings feature itself.
 /// The outline, the title and the language come from different features or events, so each is kept at a version of its own.
 /// Personal data: what the author wrote in titles.
-/// `books` keeps each book's title, language and section titles.
-/// A deleted book's tombstone, of the kind `book`, keeps only which project's book is gone, and since when.
-/// Kept so that readers see the book's title and sections, and their browsers read it in its language.
-/// Cleaned up: `readings-keep-book-titles` forgets a book once its project is deleted.
+/// `works` keeps each work's title, language and section titles.
+/// A deleted work's tombstone, of the kind `work`, keeps only which project's work is gone, and since when.
+/// Kept so that readers see the work's title and sections, and their browsers read it in its language.
+/// Cleaned up: `readings-keep-work-titles` forgets a work once its project is deleted.
 /// `readings-keep-outlines` forgets it once its outline is discarded.
 /// Both lay a tombstone.
 /// `forget-old-readings-tombstones` forgets old tombstones through the feature's `Tombstones`.
 #[async_trait]
-pub trait KnownBooks: Send + Sync {
-    /// Keeps a book's sections, as the outline told them at a version.
+pub trait KnownWorks: Send + Sync {
+    /// Keeps a work's sections, as the outline told them at a version.
     /// Sections older than the ones kept, or of a deleted project, are not kept.
     /// Returns whether they were.
     async fn keep_outline(
@@ -88,7 +88,7 @@ pub trait KnownBooks: Send + Sync {
         version: u64,
     ) -> Result<bool, CatalogError>;
 
-    /// Keeps a book's title, as the projects feature named the project at a version.
+    /// Keeps a work's title, as the projects feature named the project at a version.
     /// A title older than the one kept, or of a deleted project, is not kept.
     /// Returns whether it was.
     async fn keep_title(
@@ -99,7 +99,7 @@ pub trait KnownBooks: Send + Sync {
         version: u64,
     ) -> Result<bool, CatalogError>;
 
-    /// Keeps the language a book is written in, as the project's details named it at a version, or that they name none.
+    /// Keeps the language a work is written in, as the project's details named it at a version, or that they name none.
     /// A language older than the one kept, or of a deleted project, is not kept.
     /// Returns whether it was.
     async fn keep_language(
@@ -110,18 +110,18 @@ pub trait KnownBooks: Send + Sync {
         version: u64,
     ) -> Result<bool, CatalogError>;
 
-    /// Forgets a deleted project's book, and lays a tombstone so a late outline or title does not bring it back.
-    async fn forget_book(
+    /// Forgets a deleted project's work, and lays a tombstone so a late outline or title does not bring it back.
+    async fn forget_work(
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
-    /// The book's title, language and sections.
-    /// A book with a title but no outline yet has no sections, and one with an outline but no title yet has an empty title.
-    /// A book with neither is not there.
-    async fn outline_of(&self, project: &ProjectLink) -> Result<Option<BookOutline>, CatalogError>;
+    /// The work's title, language and sections.
+    /// A work with a title but no outline yet has no sections, and one with an outline but no title yet has an empty title.
+    /// A work with neither is not there.
+    async fn outline_of(&self, project: &ProjectLink) -> Result<Option<WorkOutline>, CatalogError>;
 }
 
 /// The text of each scene, kept by the readings feature itself.
@@ -130,7 +130,7 @@ pub trait KnownBooks: Send + Sync {
 /// `scene_texts` keeps each scene's text.
 /// `known_trash`, of the kind `scene`, keeps whether each scene lies in the trash, and the scene's version that was told at.
 /// A deleted scene's tombstone, of the kind `scene`, keeps only that it is gone, and since when.
-/// Kept so that readers can read the live book.
+/// Kept so that readers can read the live work.
 /// Cleaned up: `readings-keep-scene-texts` forgets a scene's text once the scene is deleted.
 /// It lays a tombstone and forgets whether the scene lay in the trash.
 /// A deleted project's scenes are deleted too, so their texts go the same way.

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "./support/test";
 
 import { aLooseScene } from "./support/shell";
-import { aBookInTheWritingView, flow, scene, theBook } from "./support/writing";
+import { aWorkInTheWritingView, flow, scene, theWork } from "./support/writing";
 
 const grip = (page: Page, id: string) =>
   flow(page)
@@ -25,8 +25,8 @@ async function carriedBelow(page: Page, id: string) {
 test("a scene carried by its grip lands below the scene it is let go under", async ({
   page,
 }) => {
-  // given: a book of three scenes
-  const made = await aBookInTheWritingView(page, "Carrying", { "Part One": 3 });
+  // given: a work of three scenes
+  const made = await aWorkInTheWritingView(page, "Carrying", { "Part One": 3 });
   const [first, second, third] = made["Part One"];
 
   // when: the first is carried by its grip below the third
@@ -42,14 +42,14 @@ test("a scene carried by its grip lands below the scene it is let go under", asy
 
   // then: it lands below the third
   await expect
-    .poll(() => theBook(page))
+    .poll(() => theWork(page))
     .toEqual([["Part One", [second, third, first]]]);
   await expect(flow(page).locator(".scene-slot.carried")).toHaveCount(0);
 });
 
 test("a scene carried into another section lands there", async ({ page }) => {
-  // given: a book of two sections
-  const made = await aBookInTheWritingView(page, "Elsewhere", {
+  // given: a work of two sections
+  const made = await aWorkInTheWritingView(page, "Elsewhere", {
     "Part One": 2,
     "Part Two": 1,
   });
@@ -63,7 +63,7 @@ test("a scene carried into another section lands there", async ({ page }) => {
 
   // then: it lands there
   await expect
-    .poll(() => theBook(page))
+    .poll(() => theWork(page))
     .toEqual([
       ["Part One", [second]],
       ["Part Two", [other, first]],
@@ -71,8 +71,8 @@ test("a scene carried into another section lands there", async ({ page }) => {
 });
 
 test("chosen scenes are carried together, in their order", async ({ page }) => {
-  // given: a book of four scenes, the first two chosen
-  const made = await aBookInTheWritingView(page, "Together", { "Part One": 4 });
+  // given: a work of four scenes, the first two chosen
+  const made = await aWorkInTheWritingView(page, "Together", { "Part One": 4 });
   const [first, second, third, fourth] = made["Part One"];
   await scene(page, first).click();
   await page.keyboard.type("First.");
@@ -86,13 +86,13 @@ test("chosen scenes are carried together, in their order", async ({ page }) => {
 
   // then: both land there, in their order
   await expect
-    .poll(() => theBook(page))
+    .poll(() => theWork(page))
     .toEqual([["Part One", [third, fourth, first, second]]]);
 });
 
 test("Escape puts a carried scene back where it was", async ({ page }) => {
-  // given: a book of three scenes
-  const made = await aBookInTheWritingView(page, "PutBack", { "Part One": 3 });
+  // given: a work of three scenes
+  const made = await aWorkInTheWritingView(page, "PutBack", { "Part One": 3 });
   const [first, second, third] = made["Part One"];
   let moved = false;
   page.on("request", (request) => {
@@ -111,12 +111,12 @@ test("Escape puts a carried scene back where it was", async ({ page }) => {
   await expect(flow(page).locator(".scene-slot.carried")).toHaveCount(0);
   await expect(flow(page).locator(".insertion.landing")).toHaveCount(0);
   expect(moved).toBe(false);
-  expect(await theBook(page)).toEqual([["Part One", [first, second, third]]]);
+  expect(await theWork(page)).toEqual([["Part One", [first, second, third]]]);
 });
 
 test("let go right below itself, a scene stays put", async ({ page }) => {
-  // given: a book of two scenes
-  const made = await aBookInTheWritingView(page, "StaysPut", { "Part One": 2 });
+  // given: a work of two scenes
+  const made = await aWorkInTheWritingView(page, "StaysPut", { "Part One": 2 });
   const [first, second] = made["Part One"];
   let moved = false;
   page.on("request", (request) => {
@@ -133,14 +133,14 @@ test("let go right below itself, a scene stays put", async ({ page }) => {
   // then: it stays put, nothing moved
   await expect(flow(page).locator(".scene-slot.carried")).toHaveCount(0);
   expect(moved).toBe(false);
-  expect(await theBook(page)).toEqual([["Part One", [first, second]]]);
+  expect(await theWork(page)).toEqual([["Part One", [first, second]]]);
 });
 
-test("scenes outside the book have no grip, having no place to be moved to", async ({
+test("scenes outside the work have no grip, having no place to be moved to", async ({
   page,
 }) => {
-  // given: a scene outside the book, shown
-  await aBookInTheWritingView(page, "NoGrip", { "Part One": 1 });
+  // given: a scene outside the work, shown
+  await aWorkInTheWritingView(page, "NoGrip", { "Part One": 1 });
   const loose = await aLooseScene(page);
   await expect(page).toHaveURL(/\/write$/);
   await page.goto(page.url().replace(/\/write$/, "/write/loose"));
@@ -150,12 +150,12 @@ test("scenes outside the book have no grip, having no place to be moved to", asy
   await expect(grip(page, loose)).toHaveCount(0);
 });
 
-test("carried to the window's edge, the book scrolls on towards where it can land", async ({
+test("carried to the window's edge, the work scrolls on towards where it can land", async ({
   page,
 }) => {
-  // given: a long book in a short window
+  // given: a long work in a short window
   await page.setViewportSize({ width: 1280, height: 600 });
-  const made = await aBookInTheWritingView(page, "Scrolling", { "Part One": 20 });
+  const made = await aWorkInTheWritingView(page, "Scrolling", { "Part One": 20 });
   const [first] = made["Part One"];
   // and: a scene picked up
   await pickedUp(page, first);
@@ -165,7 +165,7 @@ test("carried to the window's edge, the book scrolls on towards where it can lan
     await page.mouse.move(500, 590 - (step % 2));
   }
 
-  // then: the book scrolls down
+  // then: the work scrolls down
   const scrolled = await page.evaluate(() => window.scrollY);
   expect(scrolled).toBeGreaterThan(100);
 
@@ -173,7 +173,7 @@ test("carried to the window's edge, the book scrolls on towards where it can lan
   for (let step = 0; step < 10; step++) {
     await page.mouse.move(500, 10 + (step % 2));
   }
-  // then: the book scrolls back up
+  // then: the work scrolls back up
   expect(
     await page.evaluate(() => window.scrollY),
     "and at the top edge back up",
@@ -184,7 +184,7 @@ test("carried to the window's edge, the book scrolls on towards where it can lan
 
 test("a drag the browser takes away puts the scene back", async ({ page }) => {
   // given: a scene being carried
-  const made = await aBookInTheWritingView(page, "Cancelled", { "Part One": 2 });
+  const made = await aWorkInTheWritingView(page, "Cancelled", { "Part One": 2 });
   const [first, second] = made["Part One"];
   await pickedUp(page, first);
   await carriedBelow(page, second);
@@ -198,7 +198,7 @@ test("a drag the browser takes away puts the scene back", async ({ page }) => {
 
   // then: the scene is back where it was
   await expect(flow(page).locator(".scene-slot.carried")).toHaveCount(0);
-  expect(await theBook(page)).toEqual([["Part One", [first, second]]]);
+  expect(await theWork(page)).toEqual([["Part One", [first, second]]]);
 });
 
 test.describe("on a touchscreen", () => {
@@ -212,8 +212,8 @@ test.describe("on a touchscreen", () => {
     page,
     context,
   }) => {
-    // given: a book of three scenes on a touchscreen
-    const made = await aBookInTheWritingView(page, "Touching", { "Part One": 3 });
+    // given: a work of three scenes on a touchscreen
+    const made = await aWorkInTheWritingView(page, "Touching", { "Part One": 3 });
     const [first, second, third] = made["Part One"];
     const held = (await grip(page, first).boundingBox())!;
     const below = (await flow(page)
@@ -242,7 +242,7 @@ test.describe("on a touchscreen", () => {
 
     // then: it lands below the third
     await expect
-      .poll(() => theBook(page))
+      .poll(() => theWork(page))
       .toEqual([["Part One", [second, third, first]]]);
   });
 });

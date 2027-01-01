@@ -32,7 +32,7 @@ use crate::feedback::under_the_mark;
 use crate::feedback::under_the_mark::{MarkedPiece, Marks};
 use crate::members::roles::Roles;
 use crate::readings;
-use crate::readings::model::Book;
+use crate::readings::model::Work;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::shared::components::drawer;
 use crate::shared::components::drawer::{Drawer, Edge, Inside};
@@ -43,13 +43,13 @@ use crate::speech;
 pub const FEEDBACK: &str = "reading-feedback";
 
 /// The reading copy the column is opened on, and what the reading view shares with it:
-/// what is being commented, the drawer the column stands in, the book read,
+/// what is being commented, the drawer the column stands in, the work read,
 /// what the reader may do, and the project a piece's own page lies in, if any.
 pub struct ReadingCopyShown {
     pub reading_copy: ReadingCopyId,
     pub commenting: Commenting,
     pub drawer: Drawer,
-    pub book: RwSignal<Option<Book>>,
+    pub work: RwSignal<Option<Work>>,
     pub allowed: Allowed,
     pub project: Option<String>,
 }
@@ -64,7 +64,7 @@ pub struct FeedbackColumn {
     feedback: RwSignal<Vec<Feedback>>,
     writing: RwSignal<Option<Writing>>,
     failed: Refused,
-    book: RwSignal<Option<Book>>,
+    work: RwSignal<Option<Work>>,
     drawer: Drawer,
     allowed: Allowed,
     remarking: Signal<bool>,
@@ -84,7 +84,7 @@ impl FeedbackColumn {
             reading_copy,
             commenting,
             drawer,
-            book,
+            work,
             allowed,
             project,
         } = shown;
@@ -111,7 +111,7 @@ impl FeedbackColumn {
             feedback,
             writing: commenting.writing,
             failed,
-            book,
+            work,
             drawer,
             allowed,
             remarking: commenting.remarking,
@@ -307,7 +307,7 @@ impl FeedbackColumn {
         };
 
         under_the_mark::card_on_the_marks(Marks {
-            text: ".reading-view .book",
+            text: ".reading-view .work",
             marked,
             resting: CARD_AFTER,
             actions: move |piece: Feedback| {

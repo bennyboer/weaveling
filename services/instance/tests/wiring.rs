@@ -254,7 +254,7 @@ async fn the_client_is_handed_out_beside_the_api_its_page_at_every_address_of_it
         (StatusCode::OK, "export default 1;".to_owned())
     );
     // and: its page at the root and at any address of the client's own, unchanged
-    for address in ["/", "/projects/a-book/write", "/account/security"] {
+    for address in ["/", "/projects/a-work/write", "/account/security"] {
         let (status, page) = handed_out(client.clone(), address).await;
         assert_eq!(status, StatusCode::OK, "{address}");
         assert!(page.contains("<title>Weaveling</title>"), "{address}");
@@ -317,7 +317,7 @@ async fn a_named_build_is_handed_out_under_its_name_and_its_page_loads_it_from_t
     };
 
     // when: the page is asked for
-    let (status, page) = handed_out(client.clone(), "/projects/a-book/write").await;
+    let (status, page) = handed_out(client.clone(), "/projects/a-work/write").await;
 
     // then: it loads the client's files from the folder of its build
     assert_eq!(status, StatusCode::OK);
@@ -500,7 +500,7 @@ async fn a_file_of_the_client_is_handed_out_compressed_where_taken_and_asked_aga
     assert_eq!(header(&plain, CONTENT_ENCODING), None);
     // and: the file and the page are both to be asked for again before they are used
     assert_eq!(header(&plain, CACHE_CONTROL), Some("no-cache"));
-    let page = handed_out_encoded(client, "/projects/a-book/write", None).await;
+    let page = handed_out_encoded(client, "/projects/a-work/write", None).await;
     assert_eq!(header(&page, CACHE_CONTROL), Some("no-cache"));
 }
 
@@ -1868,13 +1868,13 @@ async fn on_a_server_a_project_is_not_there_for_an_account_not_in_it() {
         StatusCode::OK,
         "its owner reads it once the members have heard of her"
     );
-    let book = format!(
+    let work = format!(
         "/api/readings/live?project={}",
         started["id"].as_str().expect("an id")
     );
     let mut reading = StatusCode::NOT_FOUND;
     for _ in 0..1_000 {
-        reading = server.get(&book).await.status_code();
+        reading = server.get(&work).await.status_code();
         if reading == StatusCode::OK {
             break;
         }
@@ -1883,7 +1883,7 @@ async fn on_a_server_a_project_is_not_there_for_an_account_not_in_it() {
     assert_eq!(
         reading,
         StatusCode::OK,
-        "its owner reads its book once the readings have heard of her"
+        "its owner reads its work once the readings have heard of her"
     );
 
     // when: another account signs in
@@ -1925,8 +1925,8 @@ async fn on_a_server_a_project_is_not_there_for_an_account_not_in_it() {
         .json(&json!({ "project": project, "title": "Grace's idea" }))
         .await
         .assert_status(StatusCode::NOT_FOUND);
-    // and: does not read its book
-    server.get(&book).await.assert_status(StatusCode::NOT_FOUND);
+    // and: does not read its work
+    server.get(&work).await.assert_status(StatusCode::NOT_FOUND);
     // and: neither follows the project nor its ideas
     let mut socket = server
         .get_websocket("/api/live")

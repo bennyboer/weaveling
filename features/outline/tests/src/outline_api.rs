@@ -115,7 +115,7 @@ async fn opening_an_outline_comes_back_with_a_prefixed_id() {
     assert_eq!(opened.version, 1);
     assert!(
         opened.sections.is_empty(),
-        "a book starts with no structure at all"
+        "a work starts with no structure at all"
     );
 }
 
@@ -444,7 +444,7 @@ async fn a_removed_section_is_restored_with_its_id_its_chapter_and_its_scene() {
         ))
         .await;
 
-    // then: the book is shaped as before
+    // then: the work is shaped as before
     response.assert_status(StatusCode::OK);
     assert_eq!(
         shape(&response.json::<OutlineChangeDTO>()),
@@ -586,7 +586,7 @@ async fn attaching_a_scene_that_sits_elsewhere_moves_it() {
 }
 
 #[tokio::test]
-async fn detaching_a_scene_takes_it_out_of_the_book() {
+async fn detaching_a_scene_takes_it_out_of_the_work() {
     // given: a chapter holding a scene
     let server = a_server();
     let outline = an_open_outline(&server).await;
@@ -787,7 +787,7 @@ async fn an_attach_answers_with_the_scenes_of_its_own_section_only() {
             ("Chapter 1".to_owned(), None),
             ("Chapter 2".to_owned(), Some(vec![a_scene("scene_2")])),
         ],
-        "a book of thousands of scenes must not travel whole for every scene placed"
+        "a work of thousands of scenes must not travel whole for every scene placed"
     );
 }
 
@@ -835,7 +835,7 @@ async fn a_change_answers_from_which_version_it_was_decided() {
 }
 
 #[tokio::test]
-async fn a_retitle_answers_with_the_shape_of_the_book_and_no_scenes() {
+async fn a_retitle_answers_with_the_shape_of_the_work_and_no_scenes() {
     // given: a chapter holding a scene
     let server = a_server();
     let outline = an_open_outline(&server).await;

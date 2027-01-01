@@ -72,28 +72,28 @@ asked-delete-now-told = „{ $title }“ ist dann für immer weg. Das lässt sic
 
 
 details-title = Titel
-details-book-language = Sprache des Werks
-details-book-language-unset = Nicht festgelegt
-details-book-language-hint = Die Sprache, in der dein Werk geschrieben ist. Silbentrennung und Anführungszeichen richten sich danach.
+details-work-language = Sprache des Werks
+details-work-language-unset = Nicht festgelegt
+details-work-language-hint = Die Sprache, in der dein Werk geschrieben ist. Silbentrennung und Anführungszeichen richten sich danach.
 details-quotation = Anführungszeichen
 details-quotation-as-the-language-has-it = Wie in der Sprache üblich, { $marks }
 details-quotation-hint = Die Zeichen, die um wörtliche Rede gesetzt werden, wenn du " tippst.
 details-description = Beschreibung
 details-description-placeholder = Worum es im Werk geht, in ein paar Zeilen. Optional.
 
-book-language-de = Deutsch
-book-language-en = Englisch (English)
-book-language-fr = Französisch (Français)
-book-language-es = Spanisch (Español)
-book-language-it = Italienisch (Italiano)
-book-language-nl = Niederländisch (Nederlands)
-book-language-pt = Portugiesisch (Português)
-book-language-pl = Polnisch (Polski)
-book-language-sv = Schwedisch (Svenska)
-book-language-da = Dänisch (Dansk)
-book-language-nb = Norwegisch (Norsk)
-book-language-fi = Finnisch (Suomi)
-book-language-cs = Tschechisch (Čeština)
+work-language-de = Deutsch
+work-language-en = Englisch (English)
+work-language-fr = Französisch (Français)
+work-language-es = Spanisch (Español)
+work-language-it = Italienisch (Italiano)
+work-language-nl = Niederländisch (Nederlands)
+work-language-pt = Portugiesisch (Português)
+work-language-pl = Polnisch (Polski)
+work-language-sv = Schwedisch (Svenska)
+work-language-da = Dänisch (Dansk)
+work-language-nb = Norwegisch (Norsk)
+work-language-fi = Finnisch (Suomi)
+work-language-cs = Tschechisch (Čeština)
 
 project-details = Projektdetails
 project-details-save = Speichern
@@ -148,7 +148,7 @@ refused-project-name-blank = Ein Projekt braucht einen Titel.
 refused-project-name-control-character = Ein Titel darf keine Steuerzeichen enthalten.
 refused-project-name-too-long = Ein Titel darf höchstens { $max } Zeichen lang sein, dieser hat { $actual }.
 refused-project-not-yet-open = Dein Projekt wurde angelegt, lässt sich aber noch nicht öffnen. Gleich erscheint es in deiner Liste.
-refused-book-language-not-a-tag = „{ $tag }“ ist kein Sprachkürzel wie „de“, „en“ oder „en-GB“.
+refused-work-language-not-a-tag = „{ $tag }“ ist kein Sprachkürzel wie „de“, „en“ oder „en-GB“.
 refused-quotation-marks-unknown = Weaveling kennt die Anführungszeichen „{ $name }“ nicht.
 refused-project-description-control-character = Eine Beschreibung darf außer Zeilenumbrüchen keine Steuerzeichen enthalten.
 refused-project-description-too-long = Eine Beschreibung darf höchstens { $max } Zeichen lang sein, diese hat { $actual }.
@@ -300,7 +300,7 @@ outline-manuscript = Manuskript
 outline-the-manuscript = Das Manuskript
 outline-nothing-yet = Noch nichts im Werk. Leg einen Abschnitt an, um zu beginnen.
 outline-add-section = Abschnitt anlegen
-outline-not-in-the-book = Nicht im Werk · { $count }
+outline-not-in-the-work = Nicht im Werk · { $count }
 outline-scenes = Szenen
 outline-ideas = Ideen
 outline-fold = { $section } einklappen
@@ -329,9 +329,9 @@ ideas-capture = Festhalten
 ideas-empty = Noch keine Ideen. Schieß eine Idee rein und schau, wohin sie führt.
 idea-opening = Wird geöffnet…
 
-book = Das Werk
+work = Das Werk
 writing-sides = Seiten des Werks
-writing-side-book = Das Werk
+writing-side-work = Das Werk
 writing-side-loose = Nicht im Werk
 writing-every-scene-placed = Jede Szene steht im Werk.
 heading-untitled = Abschnitt ohne Titel
@@ -347,7 +347,7 @@ undo-hint = Rückgängig (Strg+Z)
 redo-hint = Wiederholen (Strg+Y)
 status-more = Mehr
 writing-settings = Schreibeinstellungen
-count-whole-book = Das ganze Werk zählen
+count-whole-work = Das ganze Werk zählen
 count-section = Den Abschnitt zählen, in dem du schreibst
 digit-group = { "." }
 words =
@@ -355,8 +355,8 @@ words =
         [one] { $shown } Wort
        *[other] { $shown } Wörter
     }
-words-not-in-the-book = { $words } nicht im Werk
-words-in-the-book = { $words } im Werk
+words-not-in-the-work = { $words } nicht im Werk
+words-in-the-work = { $words } im Werk
 words-in-section = { $words } in „{ $section }“
 words-in-this-section = { $words } in diesem Abschnitt
 saving = Wird gespeichert…
@@ -443,7 +443,7 @@ chosen-both =
        *[other] { $sections } Abschnitte
     } sind gewählt.
 chosen-whole = Jeder Abschnitt wird zusammen mit den Abschnitten darin und all ihren Szenen entfernt.
-chosen-ways-book = Nimmst du sie aus dem Werk, kommen die Szenen zu denen, die nicht im Werk stehen. Legst du sie in den Papierkorb, kannst du sie dort 30 Tage lang wiederherstellen.
+chosen-ways-work = Nimmst du sie aus dem Werk, kommen die Szenen zu denen, die nicht im Werk stehen. Legst du sie in den Papierkorb, kannst du sie dort 30 Tage lang wiederherstellen.
 chosen-ways-loose = Legst du sie in den Papierkorb, kannst du sie dort 30 Tage lang wiederherstellen.
 placing = Ins Werk holen
 placing-told-unnamed = Die Szene kommt ans Ende des Abschnitts, den du wählst.
@@ -652,7 +652,7 @@ comment-on-live-passage-changed = Die Szene hat sich geändert, bevor die Kopie 
 remark-on-live = Deine Anmerkung kommt in eine Lesekopie
 remark-on-live-why = Das Werk ändert sich laufend. Deshalb kommen Anmerkungen in eine Lesekopie des ganzen Werks, eingefroren wie es jetzt ist. Deine Anmerkung beginnt als Entwurf, den nur du siehst. Teile die Kopie über ihr Menü, wenn du so weit bist.
 remark-on-live-passage-changed = Die Szene hat sich geändert, bevor die Kopie erstellt wurde, deshalb gilt dein Entwurf der ganzen Szene. Markiere die Stelle erneut, um sie anzumerken.
-copy-extent-book = das ganze Werk
+copy-extent-work = das ganze Werk
 copy-extent-sections = { $count ->
         [one] ein Abschnitt
        *[other] { $count } Abschnitte
@@ -1209,8 +1209,8 @@ refusal-by-outline-remember-roles = Eine Änderung an den Mitgliedern eines Proj
 refusal-by-outline-remember-standing = Der Teil für Gliederungen hat nicht erfahren, dass ein Projekt angelegt, in den Papierkorb verschoben, wiederhergestellt oder gelöscht wurde. Seine Gliederung wird vielleicht angezeigt, während es im Papierkorb liegt, oder nach dem Wiederherstellen nicht.
 refusal-by-projects-remember-roles = Eine Änderung an den Mitgliedern eines Projekts ist nicht beim Teil für Projekte angekommen. Vielleicht können die falschen Leute das Projekt sehen, ändern, in den Papierkorb verschieben oder wiederherstellen.
 refusal-by-projects-remember-standing = Der Teil für Projekte hat nicht angepasst, wer in einem Projekt was darf, nachdem es angelegt, in den Papierkorb verschoben, wiederhergestellt oder gelöscht wurde. Das Projekt lässt sich vielleicht lesen oder ändern, während es im Papierkorb liegt, oder nach dem Wiederherstellen nicht.
-refusal-by-readings-keep-book-languages = Die Angaben eines Projekts sind nicht beim Teil für das Lesen angekommen. Das Werk und ab jetzt erstellte Kopien tragen vielleicht noch die alte Sprache des Werks.
-refusal-by-readings-keep-book-titles = Der Name eines Projekts oder seine Löschung ist nicht beim Teil für das Lesen angekommen. Das Werk zeigt vielleicht den alten Namen des Projekts oder bleibt nach dem Löschen des Projekts bestehen.
+refusal-by-readings-keep-work-languages = Die Angaben eines Projekts sind nicht beim Teil für das Lesen angekommen. Das Werk und ab jetzt erstellte Kopien tragen vielleicht noch die alte Sprache des Werks.
+refusal-by-readings-keep-work-titles = Der Name eines Projekts oder seine Löschung ist nicht beim Teil für das Lesen angekommen. Das Werk zeigt vielleicht den alten Namen des Projekts oder bleibt nach dem Löschen des Projekts bestehen.
 refusal-by-readings-keep-outlines = Die Gliederung eines Werks ist nicht beim Teil für das Lesen angekommen. Das Werk zeigt seine Abschnitte vielleicht noch wie vorher.
 refusal-by-readings-keep-scene-texts = Der Text einer Szene ist nicht beim Teil für das Lesen angekommen. Das Werk zeigt ihn vielleicht noch wie vorher.
 refusal-by-readings-let-guests-read = Ein Gast, der beigetreten ist, ist nicht beim Teil für das Lesen angekommen. Er kann die Lesekopie nicht lesen, der er beigetreten ist.

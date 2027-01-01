@@ -254,5 +254,5 @@ pub(super) fn about_shown(about: &About, column: FeedbackColumn) -> impl IntoVie
             }
             readings::pointing::point_at(&pointed);
         })
-        .child(piece_shown::what_about(place, column.book))
+        .child(piece_shown::what_about(place, column.work))
 }

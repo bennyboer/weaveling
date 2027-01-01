@@ -116,7 +116,7 @@ mod tests {
         assert_eq!(
             crate::assets::choosing::offered::kept_of(
                 Some(&project("project_1")),
-                Some("Book".to_owned()),
+                Some("Work".to_owned()),
                 &project("project_1")
             ),
             Kept::Here
@@ -128,12 +128,12 @@ mod tests {
         // when:
         let kept = crate::assets::choosing::offered::kept_of(
             Some(&project("project_2")),
-            Some("Other book".to_owned()),
+            Some("Other work".to_owned()),
             &project("project_1"),
         );
 
         // then:
-        assert_eq!(kept, Kept::Elsewhere(Some("Other book".to_owned())));
+        assert_eq!(kept, Kept::Elsewhere(Some("Other work".to_owned())));
     }
 
     #[test]

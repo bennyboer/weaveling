@@ -3,7 +3,7 @@ use leptos::prelude::*;
 use crate::shared::components::drawer::Drawer;
 use crate::shared::components::drawer::width::{DrawerWidth, NARROWEST, PAGE_LEFT_IN_SIGHT};
 
-const LYING_OVER_THE_BOOK: f64 = 960.0;
+const LYING_OVER_THE_WORK: f64 = 960.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Opened {
@@ -39,7 +39,7 @@ pub fn keep_apart(rail: Drawer, tray: Drawer) {
 
         let window = rail_width.window();
         let room = window - PAGE_LEFT_IN_SIGHT;
-        if window <= LYING_OVER_THE_BOOK || room < 2.0 * NARROWEST {
+        if window <= LYING_OVER_THE_WORK || room < 2.0 * NARROWEST {
             match latest {
                 Opened::Rail => tray.close(),
                 Opened::Tray => rail.close(),

@@ -14,7 +14,7 @@ use crate::speech;
 
 fn extent(extent: Extent) -> String {
     match extent {
-        Extent::Book => speech::say("copy-extent-book"),
+        Extent::Work => speech::say("copy-extent-work"),
         Extent::Sections(count) => {
             speech::say_with("copy-extent-sections", &[("count", count.into())])
         }

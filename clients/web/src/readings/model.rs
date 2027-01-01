@@ -2,15 +2,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use readings_contract::{
-    BlockDTO, BookChangeDTO, ContentsDTO, MarksDTO, OutlinedSectionDTO, PartDTO, RunDTO,
+    BlockDTO, ContentsDTO, MarksDTO, OutlinedSectionDTO, PartDTO, RunDTO, WorkChangeDTO,
 };
 
 use crate::outline::model::SectionId;
 use crate::scenes::model::SceneId;
 
-/// A book as a reader sees it, held as the pieces it is told in: its title, its sections in reading order, and each scene's text.
+/// A work as a reader sees it, held as the pieces it is told in: its title, its sections in reading order, and each scene's text.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Book {
+pub struct Work {
     pub title: String,
     /// The language the work is written in, as a language tag, where the project's details name one.
     pub language: Option<String>,
@@ -18,10 +18,10 @@ pub struct Book {
     texts: HashMap<SceneId, Text>,
 }
 
-/// A book known by its outline alone: its sections in reading order, each with its scenes, but none of its text.
+/// A work known by its outline alone: its sections in reading order, each with its scenes, but none of its text.
 /// It is enough to name the places in a work and to tell what a section holds, without reading the whole of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BookOutline {
+pub struct WorkOutline {
     pub sections: Vec<OutlinedSection>,
 }
 
@@ -56,7 +56,7 @@ impl Text {
     }
 }
 
-/// One piece of the book, as it changed.
+/// One piece of the work, as it changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
     Text { scene: SceneId, blocks: Vec<Block> },
@@ -64,16 +64,16 @@ pub enum Change {
     Title(String),
 }
 
-/// Whether the book, once changed, still holds the text of every scene it names.
+/// Whether the work, once changed, still holds the text of every scene it names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Applied {
     Whole,
     LackingText,
 }
 
-impl Book {
+impl Work {
     /// Swaps the changed piece in for the one held.
-    /// An outline may name a scene the book was never told the text of, as one placed since it was read; then the book is to be read again.
+    /// An outline may name a scene the work was never told the text of, as one placed since it was read; then the work is to be read again.
     pub fn apply(&mut self, change: Change) -> Applied {
         match change {
             Change::Text { scene, blocks } => {
@@ -95,9 +95,9 @@ impl Book {
         }
     }
 
-    /// The book read again, holding on to each scene's text that says what it said before,
+    /// The work read again, holding on to each scene's text that says what it said before,
     /// so a scene whose words did not change is not drawn again, nor a selection in it lost.
-    pub fn keeping_unchanged(mut self, before: &Book) -> Self {
+    pub fn keeping_unchanged(mut self, before: &Work) -> Self {
         for (scene, text) in &mut self.texts {
             if let Some(held) = before.texts.get(scene).filter(|held| held.says_as(text)) {
                 *text = held.clone();
@@ -117,8 +117,8 @@ impl Book {
     }
 }
 
-/// The book as the server tells it, part after part.
-pub fn to_book(dto: ContentsDTO) -> Book {
+/// The work as the server tells it, part after part.
+pub fn to_work(dto: ContentsDTO) -> Work {
     let mut sections: Vec<OutlinedSection> = Vec::new();
     let mut texts = HashMap::new();
     for part in dto.parts {
@@ -146,7 +146,7 @@ pub fn to_book(dto: ContentsDTO) -> Book {
         }
     }
 
-    Book {
+    Work {
         title: dto.title,
         language: dto.language,
         sections,
@@ -154,20 +154,20 @@ pub fn to_book(dto: ContentsDTO) -> Book {
     }
 }
 
-/// A change to the book as the server tells it.
-pub fn to_change(dto: BookChangeDTO) -> Change {
+/// A change to the work as the server tells it.
+pub fn to_change(dto: WorkChangeDTO) -> Change {
     match dto {
-        BookChangeDTO::Text { scene, blocks } => Change::Text {
+        WorkChangeDTO::Text { scene, blocks } => Change::Text {
             scene: SceneId::from(scene),
             blocks: crate::readings::model::to_blocks(blocks),
         },
-        BookChangeDTO::Outline { sections } => Change::Outline(
+        WorkChangeDTO::Outline { sections } => Change::Outline(
             sections
                 .into_iter()
                 .map(crate::readings::model::to_outlined_section)
                 .collect(),
         ),
-        BookChangeDTO::Title { title } => Change::Title(title),
+        WorkChangeDTO::Title { title } => Change::Title(title),
     }
 }
 
@@ -331,8 +331,8 @@ mod tests {
     }
 
     /// A chapter of two scenes, the second with nothing written yet.
-    fn a_book() -> Book {
-        crate::readings::model::to_book(ContentsDTO {
+    fn a_work() -> Work {
+        crate::readings::model::to_work(ContentsDTO {
             project: "project_1".to_owned(),
             title: "The Loom".to_owned(),
             language: None,
@@ -355,32 +355,32 @@ mod tests {
     }
 
     #[test]
-    fn a_book_read_holds_its_sections_with_their_scenes_and_shows_only_what_is_written() {
-        // when: a book is read
-        let book = a_book();
+    fn a_work_read_holds_its_sections_with_their_scenes_and_shows_only_what_is_written() {
+        // when: a work is read
+        let work = a_work();
 
         // then: its section holds both scenes
         assert_eq!(
-            book.sections,
+            work.sections,
             vec![outlined("morning", &["harbour", "wall"])]
         );
         // and: the written one is shown, the empty one not
         assert_eq!(
-            book.text_of(&scene("harbour"))
+            work.text_of(&scene("harbour"))
                 .map(|text| text.blocks().to_vec()),
             Some(said("The boats came in."))
         );
-        assert_eq!(book.text_of(&scene("wall")), None);
+        assert_eq!(work.text_of(&scene("wall")), None);
     }
 
     #[test]
     fn a_scene_told_anew_is_swapped_in_and_the_others_keep_their_telling() {
-        // given: a book and what it holds of one scene
-        let mut book = a_book();
-        let before = book.text_of(&scene("harbour"));
+        // given: a work and what it holds of one scene
+        let mut work = a_work();
+        let before = work.text_of(&scene("harbour"));
 
         // when: the other scene is told
-        let applied = book.apply(Change::Text {
+        let applied = work.apply(Change::Text {
             scene: scene("wall"),
             blocks: said("Hedy counted them."),
         });
@@ -388,24 +388,24 @@ mod tests {
         // then: it is shown, and the first is still the same telling, so it is not drawn again
         assert_eq!(applied, Applied::Whole);
         assert_eq!(
-            book.text_of(&scene("wall"))
+            work.text_of(&scene("wall"))
                 .map(|text| text.blocks().to_vec()),
             Some(said("Hedy counted them."))
         );
-        assert_eq!(book.text_of(&scene("harbour")), before);
+        assert_eq!(work.text_of(&scene("harbour")), before);
     }
 
     #[test]
-    fn a_book_read_again_keeps_the_telling_of_each_scene_that_says_the_same() {
-        // given: a book, and the same book read again with its second scene written meanwhile
-        let before = a_book();
-        let mut read = a_book();
+    fn a_work_read_again_keeps_the_telling_of_each_scene_that_says_the_same() {
+        // given: a work, and the same work read again with its second scene written meanwhile
+        let before = a_work();
+        let mut read = a_work();
         read.apply(Change::Text {
             scene: scene("wall"),
             blocks: said("Hedy counted them."),
         });
 
-        // when: the book read again keeps what did not change
+        // when: the work read again keeps what did not change
         let kept = read.keeping_unchanged(&before);
 
         // then: the first scene is the same telling as before, so it is not drawn again
@@ -424,8 +424,8 @@ mod tests {
     #[test]
     fn two_tellings_of_the_same_words_say_the_same_though_they_are_not_one() {
         // given: one scene read twice
-        let once = a_book().text_of(&scene("harbour")).expect("it is written");
-        let twice = a_book().text_of(&scene("harbour")).expect("it is written");
+        let once = a_work().text_of(&scene("harbour")).expect("it is written");
+        let twice = a_work().text_of(&scene("harbour")).expect("it is written");
 
         // expect: they say the same, though each is a telling of its own
         assert!(once.says_as(&twice));
@@ -433,40 +433,40 @@ mod tests {
     }
 
     #[test]
-    fn an_outline_naming_a_scene_never_told_asks_for_the_book_again() {
-        // given: a book
-        let mut book = a_book();
+    fn an_outline_naming_a_scene_never_told_asks_for_the_work_again() {
+        // given: a work
+        let mut work = a_work();
 
         // when: its scenes are rearranged, and then a scene it was never told is placed
-        let rearranged = book.apply(Change::Outline(vec![
+        let rearranged = work.apply(Change::Outline(vec![
             outlined("morning", &["wall"]),
             outlined("market", &["harbour"]),
         ]));
-        let placed = book.apply(Change::Outline(vec![outlined("morning", &["stalls"])]));
+        let placed = work.apply(Change::Outline(vec![outlined("morning", &["stalls"])]));
 
         // then: the rearranging is whole, and the placing lacks a text
         assert_eq!(rearranged, Applied::Whole);
         assert_eq!(placed, Applied::LackingText);
-        assert_eq!(book.sections, vec![outlined("morning", &["stalls"])]);
+        assert_eq!(work.sections, vec![outlined("morning", &["stalls"])]);
     }
 
     #[test]
-    fn a_title_told_is_the_title_of_the_book() {
-        // given: a book
-        let mut book = a_book();
+    fn a_title_told_is_the_title_of_the_work() {
+        // given: a work
+        let mut work = a_work();
 
         // when: its title is told
-        book.apply(Change::Title("The Loom, Again".to_owned()));
+        work.apply(Change::Title("The Loom, Again".to_owned()));
 
-        // then: it is the book's title
-        assert_eq!(book.title, "The Loom, Again");
+        // then: it is the work's title
+        assert_eq!(work.title, "The Loom, Again");
     }
 
     #[test]
     fn a_change_is_read_as_the_server_tells_it() {
         // when: an outline is read as told
         let read = crate::readings::model::to_change(
-            serde_json::from_str::<BookChangeDTO>(
+            serde_json::from_str::<WorkChangeDTO>(
                 r#"{"kind":"outline","sections":[{"section":"morning","depth":0,"title":"morning","scenes":["harbour"]}]}"#,
             )
             .expect("a change as the server tells it"),

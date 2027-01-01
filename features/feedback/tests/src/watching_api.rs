@@ -211,7 +211,7 @@ fn a_copy_made_by(copy: &str, maker: &Agent) -> messaging::Message {
             "version": 0,
             "name": "MADE",
             "copy_name": "For Lena",
-            "extent": { "kind": "book" },
+            "extent": { "kind": "work" },
             "open_until": null,
             "deleted_on": null,
         }),

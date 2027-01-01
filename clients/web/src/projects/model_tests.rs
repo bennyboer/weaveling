@@ -299,7 +299,7 @@ mod described_taken_in_tests {
             details: ProjectDetails {
                 language: Some("en".to_owned()),
                 quotation: None,
-                description: "A weaver's book".to_owned(),
+                description: "A weaver's work".to_owned(),
             },
         }
     }

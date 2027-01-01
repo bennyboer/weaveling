@@ -5,9 +5,9 @@ import { test, expect, type Page } from "@playwright/test";
 
 const LABEL = process.env.STRESS_LABEL ?? "before";
 const GIVE_UP_AFTER = Number(process.env.STRESS_GIVE_UP_MS ?? 10 * 60_000);
-const BOOK = process.env.STRESS_BOOK ?? "10000";
+const WORK = process.env.STRESS_WORK ?? "10000";
 const seeded = JSON.parse(
-  readFileSync(join(__dirname, `seeded-${BOOK}.json`), "utf-8"),
+  readFileSync(join(__dirname, `seeded-${WORK}.json`), "utf-8"),
 );
 
 type Frames = { median: number; p95: number; over50: number; frames: number };
@@ -60,7 +60,7 @@ function kept(named: string, result: object) {
   );
 }
 
-test("the writing view on a book of many scenes", async ({ page }) => {
+test("the writing view on a work of many scenes", async ({ page }) => {
   const opened = { sockets: 0, closed: 0 };
   page.on("websocket", (socket) => {
     opened.sockets++;
@@ -72,8 +72,8 @@ test("the writing view on a book of many scenes", async ({ page }) => {
 
   const began = Date.now();
   await page.goto(`/projects/${seeded.project}/write`);
-  const book = page.getByRole("article", { name: "The book" });
-  const firstScene = book.locator(".scene .ProseMirror").first();
+  const work = page.getByRole("article", { name: "The work" });
+  const firstScene = work.locator(".scene .ProseMirror").first();
   let typeable: number | null = null;
   try {
     await expect(firstScene.locator("p").first()).not.toBeEmpty({
@@ -88,9 +88,9 @@ test("the writing view on a book of many scenes", async ({ page }) => {
     typeable = null;
   }
   const settled = await metrics();
-  const mounted = await book.locator(".scene").count();
-  const editors = await book.locator(".scene .ProseMirror").count();
-  const synced = await book
+  const mounted = await work.locator(".scene").count();
+  const editors = await work.locator(".scene .ProseMirror").count();
+  const synced = await work
     .locator(".scene .ProseMirror")
     .evaluateAll(
       (editors) =>
@@ -110,7 +110,7 @@ test("the writing view on a book of many scenes", async ({ page }) => {
 
   const result = {
     label: LABEL,
-    scenesInBook: seeded.scenes,
+    scenesInWork: seeded.scenes,
     typeableAfterMs: typeable ?? `not within ${GIVE_UP_AFTER} ms`,
     scenesMounted: mounted,
     editorsMounted: editors,
@@ -126,7 +126,7 @@ test("the writing view on a book of many scenes", async ({ page }) => {
   kept(LABEL, result);
 });
 
-test("the outline on a book of many scenes", async ({ page }) => {
+test("the outline on a work of many scenes", async ({ page }) => {
   const crashed: string[] = [];
   page.on("crash", () => crashed.push("the page crashed"));
   const metrics = await measuring(page);
@@ -158,7 +158,7 @@ test("the outline on a book of many scenes", async ({ page }) => {
 
   kept(`${LABEL}-outline`, {
     label: LABEL,
-    scenesInBook: seeded.scenes,
+    scenesInWork: seeded.scenes,
     firstNameShownAfterMs: shown,
     leavesDrawn,
     jsHeapMb: Math.round(settled.JSHeapUsedSize / 1_048_576),

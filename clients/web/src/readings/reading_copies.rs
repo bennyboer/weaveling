@@ -12,7 +12,7 @@ crate::shared::ids::id! {
 /// What a reading copy holds of the work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Extent {
-    Book,
+    Work,
     Sections(u32),
     Scenes(u32),
 }
@@ -41,7 +41,7 @@ pub fn to_listed_reading_copy(dto: ListedReadingCopyDTO) -> Result<ListedReading
         made_by_you: dto.made_by_you,
         made_at: crate::readings::reading_copies::moment(&dto.made_at)?,
         extent: match dto.extent {
-            ExtentDTO::Book => Extent::Book,
+            ExtentDTO::Work => Extent::Work,
             ExtentDTO::Sections { count } => Extent::Sections(count),
             ExtentDTO::Scenes { count } => Extent::Scenes(count),
         },

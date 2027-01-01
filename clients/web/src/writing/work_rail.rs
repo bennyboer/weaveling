@@ -20,16 +20,16 @@ enum Unfolded {
 }
 
 #[derive(Clone, Copy)]
-pub struct BookRail {
+pub struct WorkRail {
     drawer: Drawer,
     unfolded: RwSignal<Unfolded>,
     turned: RwSignal<HashMap<SectionId, Fold>>,
 }
 
-impl BookRail {
+impl WorkRail {
     pub fn as_last_left() -> Self {
         Self {
-            drawer: Drawer::as_last_left("weaveling.book-rail", false),
+            drawer: Drawer::as_last_left("weaveling.work-rail", false),
             unfolded: RwSignal::new(Unfolded::WhereNested),
             turned: RwSignal::new(HashMap::new()),
         }

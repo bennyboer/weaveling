@@ -4,7 +4,7 @@ CREATE TABLE scene_texts (
     blocks   TEXT             NOT NULL
 );
 
-CREATE TABLE books (
+CREATE TABLE works (
     project          TEXT COLLATE "C" PRIMARY KEY,
     title            TEXT,
     title_version    BIGINT,

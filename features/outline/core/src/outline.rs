@@ -177,7 +177,7 @@ pub enum OutlineEvent {
 
 /// Personal data: what the author wrote, as the titles of the sections.
 /// Its events also say which account made each change.
-/// Kept so that authors can shape their book.
+/// Kept so that authors can shape their work.
 /// A removed section is remembered as it was, title included, so that it can be restored.
 /// `forget-removed-sections` forgets it 30 days after it was removed,
 /// and compacts the events, so that its title is gone from them too.

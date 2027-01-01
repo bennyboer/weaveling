@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookShaped } from "./support/book";
+import { aWorkShaped } from "./support/work";
 import { aNewProject, aSceneMade, API, openTheOutline } from "./support/shell";
 import { projectOf, savedTitles, titled } from "./support/writing";
 import { followedFrom, framesOn, routingLive } from "./support/live";
@@ -11,7 +11,7 @@ async function anOutlineFollowedLive(
   { routed = false } = {},
 ) {
   await aNewProject(page, named);
-  const book = await aBookShaped(page, [
+  const work = await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
   ]);
@@ -34,7 +34,7 @@ async function anOutlineFollowedLive(
   }
   expect(opened, "loaded once, and not again as it is followed").toBe(1);
 
-  return { ...book, reloads: () => opened, heard };
+  return { ...work, reloads: () => opened, heard };
 }
 
 async function anotherAuthor(
@@ -359,10 +359,10 @@ async function anOutlineThatHearsNothing(
 ) {
   await routingLive(page, { withheld: ["outlines"] });
   await aNewProject(page, named);
-  const book = await aBookShaped(page, sections);
+  const work = await aWorkShaped(page, sections);
   await openTheOutline(page);
 
-  return book;
+  return work;
 }
 
 test("a section moved up twice in a row ends two places up", async ({ page }) => {
@@ -607,7 +607,7 @@ test("a change missed on the way opens the outline again, and the outline comes 
     },
   });
   await aNewProject(page, "OutlineLiveMissed");
-  const { outline, ids } = await aBookShaped(page, [
+  const { outline, ids } = await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
   ]);

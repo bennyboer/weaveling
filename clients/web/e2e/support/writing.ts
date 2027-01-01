@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-import { aBookWithScenes } from "./book";
+import { aWorkWithScenes } from "./work";
 import { aNewProject, API, sceneCatalogued, openView, views } from "./shell";
 
 export const flow = (page: Page) =>
@@ -20,7 +20,7 @@ export async function openTheWritingView(page: Page) {
   await expect(flow(page)).toBeVisible();
 }
 
-export async function theBook(page: Page) {
+export async function theWork(page: Page) {
   const opened = await page.request.post(`${API}/outlines`, {
     data: { project: projectOf(page) },
   });
@@ -39,13 +39,13 @@ export async function theBook(page: Page) {
   );
 }
 
-export async function aBookInTheWritingView(
+export async function aWorkInTheWritingView(
   page: Page,
   named: string,
   sections: Record<string, number>,
 ) {
   await aNewProject(page, named);
-  const made = await aBookWithScenes(page, sections);
+  const made = await aWorkWithScenes(page, sections);
   await openTheWritingView(page);
 
   return made;
@@ -202,7 +202,7 @@ export const following = (page: Page, side: string, scene: string) =>
     page.url().replace(/\/write(\/loose)?(\?.*)?$/, `${side}?scene=${scene}`),
   );
 
-export async function theBookIsIn(page: Page, language: string | null) {
+export async function theWorkIsIn(page: Page, language: string | null) {
   const changed = await page.request.put(
     `${API}/projects/${projectOf(page)}/details`,
     { data: { language, description: "" } },

@@ -5,7 +5,7 @@ use transactions::Transactions;
 use crate::error::ReadingsError;
 use crate::readings::ReadingsCore;
 
-/// The stored roles decide who may read the book.
+/// The stored roles decide who may read the work.
 impl KeepsAccess for ReadingsCore {
     type Refused = ReadingsError;
 

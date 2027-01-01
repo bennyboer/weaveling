@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookShaped, aBookWithScenes } from "./support/book";
+import { aWorkShaped, aWorkWithScenes } from "./support/work";
 import {
   aNewProject,
   API,
@@ -25,7 +25,7 @@ import {
 
 async function aTitledPair(page: Page) {
   await aNewProject(page, "Tray");
-  const [first, second] = (await aBookWithScenes(page, { "Part One": 2 }))[
+  const [first, second] = (await aWorkWithScenes(page, { "Part One": 2 }))[
     "Part One"
   ];
   await titled(page, first, "The arrival");
@@ -172,7 +172,7 @@ test("a heading's pinned ideas are shown in the tray, each leading to its idea",
 }) => {
   // given: a section with two ideas pinned to it
   await aNewProject(page, "TrayPinned");
-  const { outline, ids } = await aBookShaped(page, [{ title: "Part One" }]);
+  const { outline, ids } = await aWorkShaped(page, [{ title: "Part One" }]);
   const debt = await anIdeaPinnedTo(
     page,
     outline,
@@ -186,7 +186,7 @@ test("a heading's pinned ideas are shown in the tray, each leading to its idea",
     "A war in the valley",
     debt,
   );
-  // and: the book open in the writing view
+  // and: the work open in the writing view
   await openTheWritingView(page);
 
   // when: the cursor goes into its heading and the tray is opened
@@ -205,7 +205,7 @@ test("a heading's pinned ideas are shown in the tray, each leading to its idea",
 });
 
 test("a heading with nothing pinned says so", async ({ page }) => {
-  // given: a book with nothing pinned, the tray open
+  // given: a work with nothing pinned, the tray open
   await aTitledPair(page);
   await inspectorTab(page).click();
 
@@ -230,9 +230,9 @@ async function pinnedOnServer(page: Page, title: string) {
     .map((attached: { id: string }) => attached.id);
 }
 
-async function aBookWithPins(page: Page) {
+async function aWorkWithPins(page: Page) {
   await aNewProject(page, "Pinning");
-  const { outline, ids } = await aBookShaped(page, [
+  const { outline, ids } = await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
   ]);
@@ -256,7 +256,7 @@ test("ideas are pinned to a section from the inspector, after what it holds", as
   page,
 }) => {
   // given: the tray open on a section with an idea pinned, another pinned elsewhere and two pinned nowhere
-  const { already, winter, loom } = await aBookWithPins(page);
+  const { already, winter, loom } = await aWorkWithPins(page);
 
   // when: pinning ideas is begun from the tray
   await inspectedSection(page)
@@ -291,7 +291,7 @@ test("an idea unpinned in the inspector leaves the outline and is offered again"
   page,
 }) => {
   // given: the tray open on a section with an idea pinned
-  await aBookWithPins(page);
+  await aWorkWithPins(page);
 
   // when: the idea is unpinned
   await pinnedIdeas(page)
@@ -315,7 +315,7 @@ test("an untitled scene is named in the tray by its opening words", async ({
 }) => {
   // given: an empty scene open in the writing view
   await aNewProject(page, "TrayUntitled");
-  const [only] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [only] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await openTheWritingView(page);
   // and: the tray open on it
   await scene(page, only).click();
@@ -541,7 +541,7 @@ test("the tray lists the ideas a scene draws on, each leading to its idea", asyn
 }) => {
   // given: a scene drawing on two ideas, open in the writing view
   await aNewProject(page, "TrayIdeas");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   const loom = await anIdeaLinkedTo(page, first, "The loom remembers");
   await anIdeaLinkedTo(page, first, "A war down the valley");
   await openTheWritingView(page);
@@ -568,7 +568,7 @@ test("an idea unlinked in the tray no longer counts for the scene", async ({
 }) => {
   // given: the tray open on a scene drawing on two ideas
   await aNewProject(page, "TrayUnlink");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   const loom = await anIdeaLinkedTo(page, first, "The loom remembers");
   const war = await anIdeaLinkedTo(page, first, "A war down the valley");
   await openTheWritingView(page);
@@ -599,7 +599,7 @@ test("the tray's ideas follow the cursor to the next scene, and a scene without 
 }) => {
   // given: the tray open on a scene drawing on an idea, with a scene after it drawing on none
   await aNewProject(page, "TrayIdeasFollow");
-  const [first, second] = (await aBookWithScenes(page, { "Part One": 2 }))[
+  const [first, second] = (await aWorkWithScenes(page, { "Part One": 2 }))[
     "Part One"
   ];
   await anIdeaLinkedTo(page, first, "The loom remembers");
@@ -623,7 +623,7 @@ test("ideas linked from the tray are listed in the order they were picked, and k
 }) => {
   // given: the tray open on a scene, with three ideas in the project
   await aNewProject(page, "TrayLinking");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   const loom = await anIdea(page, "The loom remembers");
   await anIdea(page, "A war down the valley");
   const winter = await anIdea(page, "Winter comes early");
@@ -657,7 +657,7 @@ test("ideas linked from the tray, one of them refused, keep the ones that were l
 }) => {
   // given: the tray open on a scene, with two ideas in the project
   await aNewProject(page, "TrayLinkingRefused");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await anIdea(page, "The loom remembers");
   const winter = await anIdea(page, "Winter comes early");
   await openTheWritingView(page);
@@ -700,7 +700,7 @@ test("the tray's dialog offers only ideas the scene does not draw on yet", async
 }) => {
   // given: the tray open on a scene drawing on one of two ideas
   await aNewProject(page, "TrayLinkingOffers");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await anIdeaLinkedTo(page, first, "The loom remembers");
   await anIdea(page, "A war down the valley");
   await openTheWritingView(page);
@@ -721,7 +721,7 @@ test("Escape closes the tray's dialog and leaves the tray open", async ({
 }) => {
   // given: linking ideas begun from the tray
   await aNewProject(page, "TrayLinkingEscape");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await anIdea(page, "The loom remembers");
   await openTheWritingView(page);
   await scene(page, first).click();
@@ -742,7 +742,7 @@ test("Escape closes the tray's dialog and leaves the tray open", async ({
 test("the tray's dialog finds ideas by name", async ({ page }) => {
   // given: linking ideas begun from the tray, with two ideas in the project
   await aNewProject(page, "TrayLinkingFinds");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await anIdea(page, "The loom remembers");
   await anIdea(page, "A war down the valley");
   await openTheWritingView(page);
@@ -772,7 +772,7 @@ test("with every idea already linked, the tray's dialog says so", async ({
 }) => {
   // given: the tray open on a scene drawing on every idea
   await aNewProject(page, "TrayEveryIdeaLinked");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await anIdeaLinkedTo(page, first, "The loom remembers");
   await openTheWritingView(page);
   await scene(page, first).click();
@@ -792,7 +792,7 @@ test("a section removed meanwhile is told as removed in the tray", async ({
 }) => {
   // given: the tray open on a section
   await aNewProject(page, "TraySectionRemoved");
-  const { outline, ids } = await aBookShaped(page, [
+  const { outline, ids } = await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
   ]);

@@ -116,12 +116,12 @@ impl LeftOff {
         }
 
         let recalled = recalled.filter(|(scene, _)| match self.side {
-            Side::Book => untrack(|| self.structure.holds(scene)),
+            Side::Work => untrack(|| self.structure.holds(scene)),
             Side::Loose => self.loose.in_order_untracked().contains(scene),
         });
 
         let read = match self.side {
-            Side::Book => {
+            Side::Work => {
                 untrack(|| self.structure.read(walk::stops_in_reading_order)).unwrap_or_default()
             }
             Side::Loose => self
@@ -164,7 +164,7 @@ impl LeftOff {
 
     fn key(self) -> String {
         match self.side {
-            Side::Book => format!("weaveling.left-off.{}", self.project.get_value()),
+            Side::Work => format!("weaveling.left-off.{}", self.project.get_value()),
             Side::Loose => format!("weaveling.left-off.{}.loose", self.project.get_value()),
         }
     }

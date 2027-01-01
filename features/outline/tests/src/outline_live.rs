@@ -86,7 +86,7 @@ async fn whoever_follows_an_outline_is_told_each_change_by_its_version() {
 }
 
 #[tokio::test]
-async fn another_book_changing_is_not_told() {
+async fn another_work_changing_is_not_told() {
     // given: two outlines, one of them followed
     let (wired, server) = served();
     let mine = an_open_outline(&server, "project_1").await;
@@ -103,7 +103,7 @@ async fn another_book_changing_is_not_told() {
     let frame = told(&mut socket).await;
     assert_eq!(
         frame["event"]["title"], "My part",
-        "the first thing told is about the book being followed"
+        "the first thing told is about the work being followed"
     );
 }
 

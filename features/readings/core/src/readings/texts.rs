@@ -8,7 +8,7 @@ use crate::readings::ReadingsCore;
 
 impl ReadingsCore {
     /// Keeps a scene's text as the scenes feature told it once it had settled, read at its prose version.
-    /// Whoever follows the book of the scene's project is told the new text, if the scenes feature named the project.
+    /// Whoever follows the work of the scene's project is told the new text, if the scenes feature named the project.
     pub async fn remember_scene_text(
         &self,
         within: Option<&mut Transaction>,
@@ -34,7 +34,7 @@ impl ReadingsCore {
     }
 
     /// Notes whether a scene lies in the trash, as the scenes feature told it at the scene's version.
-    /// Whoever follows the book of the scene's project is told its sections anew, which leave out the scenes in the trash,
+    /// Whoever follows the work of the scene's project is told its sections anew, which leave out the scenes in the trash,
     /// and the text of a scene restored, which they were not told while it lay there.
     pub async fn note_scene_trashing(
         &self,

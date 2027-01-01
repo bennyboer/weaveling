@@ -43,7 +43,7 @@ pub fn waiting_scene(scene: SceneId, desk: WritingDesk) -> impl IntoView {
         .style(("min-height", height))
 }
 
-/// A scene in the flow of the book or among the loose scenes, written in an editor of its own.
+/// A scene in the flow of the work or among the loose scenes, written in an editor of its own.
 /// Built once, it makes the editor once its place is drawn, wires what the editor tells into the desk,
 /// hands the editor its quotation marks and labels, and lets go of the scene once it is gone.
 #[derive(Clone, Copy)]
@@ -256,11 +256,11 @@ impl SceneInFlow {
 }
 
 impl Listening {
-    /// Hands the editor what it calls; breaking a scene in two only in the book.
+    /// Hands the editor what it calls; breaking a scene in two only in the work.
     fn wire(&self, editor: &ProseEditor, side: Side) {
         editor.on_leaving(&self.leaving);
         editor.on_selecting(&self.selecting);
-        if side == Side::Book {
+        if side == Side::Work {
             editor.on_breaking(&self.breaking);
         }
         editor.on_changed(&self.changed);
@@ -286,7 +286,7 @@ fn way_left(told: &str) -> Towards {
 }
 
 /// Choosing begun from the editor: everything, from the scene, or from the scene on to the one beside it,
-/// and the keys handed to the book.
+/// and the keys handed to the work.
 fn chosen(taking: &str, scene: SceneId, desk: WritingDesk) {
     let choosing = desk.choosing;
     match taking {
@@ -301,7 +301,7 @@ fn chosen(taking: &str, scene: SceneId, desk: WritingDesk) {
             choosing.reach(Towards::After);
         }
     }
-    choosing::hand_the_keys_to_the_book();
+    choosing::hand_the_keys_to_the_work();
 }
 
 #[cfg(test)]

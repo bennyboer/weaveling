@@ -43,8 +43,8 @@ mod tests {
         DELETED, DETAILS_CHANGED, EVERY_PROJECT, QUOTATION_CHANGED, RENAMED, RESTORED, STARTED,
         TRASHED,
     };
-    use projects_core::{BookLanguage, ProjectDescription, ProjectDetails, QuotationMarks};
     use projects_core::{KIND, ProjectId, ProjectName};
+    use projects_core::{ProjectDescription, ProjectDetails, QuotationMarks, WorkLanguage};
 
     use super::*;
 
@@ -159,7 +159,7 @@ mod tests {
         let id = a_project();
         // and: details with a language, quotation style and description
         let details = ProjectDetails {
-            language: Some(BookLanguage::new("de").expect("a plain tag")),
+            language: Some(WorkLanguage::new("de").expect("a plain tag")),
             quotation: Some(QuotationMarks::LowHigh),
             description: ProjectDescription::new("A weaver's daughter.").expect("plain"),
         };

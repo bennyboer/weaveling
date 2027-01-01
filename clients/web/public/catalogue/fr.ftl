@@ -72,28 +72,28 @@ asked-delete-now-told = « { $title } » disparaîtra pour de bon. Impossible de
 
 
 details-title = Titre
-details-book-language = Langue de l’œuvre
-details-book-language-unset = Non définie
-details-book-language-hint = La langue dans laquelle votre œuvre est écrite. La césure et les guillemets en dépendent.
+details-work-language = Langue de l’œuvre
+details-work-language-unset = Non définie
+details-work-language-hint = La langue dans laquelle votre œuvre est écrite. La césure et les guillemets en dépendent.
 details-quotation = Guillemets
 details-quotation-as-the-language-has-it = Par défaut pour la langue, { $marks }
 details-quotation-hint = Les guillemets placés autour des dialogues quand vous tapez ".
 details-description = Description
 details-description-placeholder = De quoi parle l’œuvre, en quelques lignes. Facultatif.
 
-book-language-de = Allemand (Deutsch)
-book-language-en = Anglais (English)
-book-language-fr = Français
-book-language-es = Espagnol (Español)
-book-language-it = Italien (Italiano)
-book-language-nl = Néerlandais (Nederlands)
-book-language-pt = Portugais (Português)
-book-language-pl = Polonais (Polski)
-book-language-sv = Suédois (Svenska)
-book-language-da = Danois (Dansk)
-book-language-nb = Norvégien (Norsk)
-book-language-fi = Finnois (Suomi)
-book-language-cs = Tchèque (Čeština)
+work-language-de = Allemand (Deutsch)
+work-language-en = Anglais (English)
+work-language-fr = Français
+work-language-es = Espagnol (Español)
+work-language-it = Italien (Italiano)
+work-language-nl = Néerlandais (Nederlands)
+work-language-pt = Portugais (Português)
+work-language-pl = Polonais (Polski)
+work-language-sv = Suédois (Svenska)
+work-language-da = Danois (Dansk)
+work-language-nb = Norvégien (Norsk)
+work-language-fi = Finnois (Suomi)
+work-language-cs = Tchèque (Čeština)
 
 project-details = Détails du projet
 project-details-save = Enregistrer
@@ -148,7 +148,7 @@ refused-project-name-blank = Un projet a besoin d’un titre.
 refused-project-name-control-character = Un titre ne peut pas contenir de caractères de contrôle.
 refused-project-name-too-long = Un titre peut compter au plus { $max } caractères ; celui-ci en a { $actual }.
 refused-project-not-yet-open = Votre projet a été créé, mais ne peut pas encore être ouvert. Il apparaîtra dans votre liste dans un instant.
-refused-book-language-not-a-tag = « { $tag } » n’est pas une étiquette de langue comme « de », « en » ou « en-GB ».
+refused-work-language-not-a-tag = « { $tag } » n’est pas une étiquette de langue comme « de », « en » ou « en-GB ».
 refused-quotation-marks-unknown = Weaveling ne connaît pas les guillemets « { $name } ».
 refused-project-description-control-character = Une description ne peut pas contenir de caractères de contrôle, sauf des sauts de ligne.
 refused-project-description-too-long = Une description peut compter au plus { $max } caractères ; celle-ci en a { $actual }.
@@ -300,7 +300,7 @@ outline-manuscript = Manuscrit
 outline-the-manuscript = Le manuscrit
 outline-nothing-yet = Rien dans l’œuvre pour l’instant. Ajoutez une section pour commencer.
 outline-add-section = Ajouter une section
-outline-not-in-the-book = Hors de l’œuvre · { $count }
+outline-not-in-the-work = Hors de l’œuvre · { $count }
 outline-scenes = Scènes
 outline-ideas = Idées
 outline-fold = Replier { $section }
@@ -329,9 +329,9 @@ ideas-capture = Noter
 ideas-empty = Pas encore d’idées. Lancez une idée et voyez où elle mène.
 idea-opening = Ouverture…
 
-book = L’œuvre
+work = L’œuvre
 writing-sides = Côtés de l’œuvre
-writing-side-book = L’œuvre
+writing-side-work = L’œuvre
 writing-side-loose = Hors de l’œuvre
 writing-every-scene-placed = Toutes les scènes sont dans l’œuvre.
 heading-untitled = Section sans titre
@@ -347,7 +347,7 @@ undo-hint = Annuler (Ctrl+Z)
 redo-hint = Rétablir (Ctrl+Y)
 status-more = Plus
 writing-settings = Réglages d’écriture
-count-whole-book = Compter toute l’œuvre
+count-whole-work = Compter toute l’œuvre
 count-section = Compter la section en cours d’écriture
 digit-group = { "\u202F" }
 words =
@@ -355,8 +355,8 @@ words =
         [one] { $shown } mot
        *[other] { $shown } mots
     }
-words-not-in-the-book = { $words } hors de l’œuvre
-words-in-the-book = { $words } dans l’œuvre
+words-not-in-the-work = { $words } hors de l’œuvre
+words-in-the-work = { $words } dans l’œuvre
 words-in-section = { $words } dans « { $section } »
 words-in-this-section = { $words } dans cette section
 saving = Enregistrement…
@@ -443,7 +443,7 @@ chosen-both =
        *[other] { $sections } sections
     } sont choisies.
 chosen-whole = Chaque section est retirée avec les sections qu’elle contient et toutes leurs scènes.
-chosen-ways-book = Si vous les retirez de l’œuvre, les scènes rejoignent les scènes hors de l’œuvre. Si vous les mettez à la corbeille, vous pouvez les y restaurer pendant 30 jours.
+chosen-ways-work = Si vous les retirez de l’œuvre, les scènes rejoignent les scènes hors de l’œuvre. Si vous les mettez à la corbeille, vous pouvez les y restaurer pendant 30 jours.
 chosen-ways-loose = Si vous les mettez à la corbeille, vous pouvez les y restaurer pendant 30 jours.
 placing = Mettre dans l’œuvre
 placing-told-unnamed = La scène va à la fin de la section que vous choisissez.
@@ -652,7 +652,7 @@ comment-on-live-passage-changed = La scène a changé avant que la copie soit fa
 remark-on-live = Votre remarque va dans une copie de lecture
 remark-on-live-why = L’œuvre change sans cesse. Les remarques vont donc dans une copie de lecture de l’œuvre entière, figée telle qu’elle est maintenant. Votre remarque commence comme un brouillon que vous seul voyez. Partagez la copie depuis son menu quand vous êtes prêt.
 remark-on-live-passage-changed = La scène a changé avant que la copie soit faite, alors votre brouillon porte sur toute la scène. Sélectionnez à nouveau le passage pour le remarquer.
-copy-extent-book = toute l’œuvre
+copy-extent-work = toute l’œuvre
 copy-extent-sections = { $count ->
         [one] une section
        *[other] { $count } sections
@@ -1209,8 +1209,8 @@ refusal-by-outline-remember-roles = Un changement des membres d’un projet n’
 refusal-by-outline-remember-standing = La fonction du plan n’a pas appris qu’un projet a été créé, mis à la corbeille, restauré ou supprimé. Son plan peut être affiché pendant qu’il est dans la corbeille, ou ne plus l’être après sa restauration.
 refusal-by-projects-remember-roles = Un changement des membres d’un projet n’est pas parvenu à la fonction des projets. Les mauvaises personnes peuvent voir, modifier, mettre à la corbeille ou restaurer le projet.
 refusal-by-projects-remember-standing = La fonction des projets n’a pas mis à jour qui peut faire quoi dans un projet après sa création, sa mise à la corbeille, sa restauration ou sa suppression. Le projet peut être lu ou modifié pendant qu’il est dans la corbeille, ou ne plus l’être après sa restauration.
-refusal-by-readings-keep-book-languages = Les détails d’un projet ne sont pas parvenus à la fonction des lectures. L’œuvre et les copies faites désormais peuvent porter l’ancienne langue de l’œuvre.
-refusal-by-readings-keep-book-titles = Le nom d’un projet ou sa suppression n’est pas parvenu à la fonction des lectures. L’œuvre peut montrer l’ancien nom du projet, ou rester là après la suppression du projet.
+refusal-by-readings-keep-work-languages = Les détails d’un projet ne sont pas parvenus à la fonction des lectures. L’œuvre et les copies faites désormais peuvent porter l’ancienne langue de l’œuvre.
+refusal-by-readings-keep-work-titles = Le nom d’un projet ou sa suppression n’est pas parvenu à la fonction des lectures. L’œuvre peut montrer l’ancien nom du projet, ou rester là après la suppression du projet.
 refusal-by-readings-keep-outlines = Le plan d’une œuvre n’est pas parvenu à la fonction des lectures. L’œuvre peut montrer ses sections telles qu’elles étaient avant.
 refusal-by-readings-keep-scene-texts = Le texte d’une scène n’est pas parvenu à la fonction des lectures. L’œuvre peut la montrer telle qu’elle était avant.
 refusal-by-readings-let-guests-read = Un invité qui a rejoint n’est pas parvenu à la fonction des lectures. Il ne peut pas lire la copie de lecture qu’il a rejointe.

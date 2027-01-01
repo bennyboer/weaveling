@@ -1,9 +1,9 @@
 import { test, expect, type Page } from "./support/test";
 
 import { answeringRefusals, refused, seeingTheAlarm } from "./support/alarm";
-import { aBookShaped, aBookWithScenes } from "./support/book";
+import { aWorkShaped, aWorkWithScenes } from "./support/work";
 import { aLooseScene, aNewProject, API } from "./support/shell";
-import { aBookInTheWritingView, asked, beginning, flow, heading, holding, holdingWhatIsWritten, menuItem, openTheWritingView, projectsOutline, savedTitles, saveState, scene, sceneActions, sceneOnServer, statusNote, theBook, wordCount } from "./support/writing";
+import { aWorkInTheWritingView, asked, beginning, flow, heading, holding, holdingWhatIsWritten, menuItem, openTheWritingView, projectsOutline, savedTitles, saveState, scene, sceneActions, sceneOnServer, statusNote, theWork, wordCount } from "./support/writing";
 
 async function savingUntilReleased(
   page: Page,
@@ -23,8 +23,8 @@ async function savingUntilReleased(
 test("the status note sits in the status bar, at its right", async ({
   page,
 }) => {
-  // given: a book open in the writing view
-  await aBookInTheWritingView(page, "Noted", { "Part One": 1 });
+  // given: a work open in the writing view
+  await aWorkInTheWritingView(page, "Noted", { "Part One": 1 });
 
   // when: the status note and the status bar are measured
   const note = (await statusNote(page).boundingBox())!;
@@ -41,8 +41,8 @@ test("the status note sits in the status bar, at its right", async ({
 test("how the text looks while writing is set from the status note, and kept apart from how it reads", async ({
   page,
 }) => {
-  // given: a book open in the writing view, set up as usual
-  await aBookInTheWritingView(page, "WritingSetUp", { "Part One": 1 });
+  // given: a work open in the writing view, set up as usual
+  await aWorkInTheWritingView(page, "WritingSetUp", { "Part One": 1 });
   const writing = page.locator("article.writing");
   await expect(writing).toHaveAttribute("data-text-size", "medium");
 
@@ -76,8 +76,8 @@ test("the status note makes room for the alarm beside it", async ({ page }) => {
   // given: a change that was refused
   await seeingTheAlarm(page);
   await answeringRefusals(page, () => [refused(1)]);
-  // and: a book open in the writing view, the alarm raised
-  await aBookInTheWritingView(page, "Alarmed", { "Part One": 1 });
+  // and: a work open in the writing view, the alarm raised
+  await aWorkInTheWritingView(page, "Alarmed", { "Part One": 1 });
   const alarm = page.getByRole("button", {
     name: "Changes that could not be applied",
   });
@@ -97,7 +97,7 @@ test("the status note says Saving… until the server has stored what was writte
   // given: what is written held back from the server
   const sync = await holdingWhatIsWritten(page);
   // and: a scene open in the writing view, all saved
-  const scenes = await aBookInTheWritingView(page, "Saving", { "Part One": 1 });
+  const scenes = await aWorkInTheWritingView(page, "Saving", { "Part One": 1 });
   const written = scenes["Part One"][0];
   await expect(saveState(page)).toHaveText("All saved");
 
@@ -131,7 +131,7 @@ test("a scene begun by typing is all saved once its first words are stored", asy
   page,
 }) => {
   // given: an empty section open in the writing view
-  await aBookInTheWritingView(page, "Begun saved", { "Part One": 0 });
+  await aWorkInTheWritingView(page, "Begun saved", { "Part One": 0 });
 
   // when: a scene is begun by typing
   await beginning(page).click();
@@ -157,7 +157,7 @@ test("a heading being typed is saving from the first key until the server has it
 }) => {
   // given: a section open in the writing view
   await aNewProject(page, "SavingHeading");
-  await aBookShaped(page, [{ title: "Part One" }]);
+  await aWorkShaped(page, [{ title: "Part One" }]);
   await openTheWritingView(page);
   // and: its title held on its way to the server
   const held = await holding(page, "PATCH", "**/api/outlines/*/sections/*");
@@ -181,7 +181,7 @@ test("nothing in the status note moves as the saving comes and goes", async ({
 }) => {
   // given: a section open in the writing view, its title held on its way to the server
   await aNewProject(page, "SteadyNote");
-  await aBookShaped(page, [{ title: "Part One" }]);
+  await aWorkShaped(page, [{ title: "Part One" }]);
   await openTheWritingView(page);
   const held = await holding(page, "PATCH", "**/api/outlines/*/sections/*");
   const count = statusNote(page).locator(".word-count");
@@ -216,7 +216,7 @@ test("a scene renamed in the margin is saving until the server has its title", a
 }) => {
   // given: a scene open in the writing view
   await aNewProject(page, "SavingTitle");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const [arrival] = scenes["Part One"];
   await openTheWritingView(page);
   await expect(scene(page, arrival)).toBeVisible();
@@ -241,16 +241,16 @@ test("a scene renamed in the margin is saving until the server has its title", a
   );
 });
 
-test("a change to the book's shape is saving until the server has made it", async ({
+test("a change to the work's shape is saving until the server has made it", async ({
   page,
 }) => {
-  // given: a book of two scenes open in the writing view
+  // given: a work of two scenes open in the writing view
   await aNewProject(page, "SavingShape");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await openTheWritingView(page);
   await expect(scene(page, first)).toBeVisible();
-  // and: changes to the book's shape held on their way to the server
+  // and: changes to the work's shape held on their way to the server
   const held = await holding(
     page,
     "DELETE",
@@ -265,15 +265,15 @@ test("a change to the book's shape is saving until the server has made it", asyn
 
   // and: until the server has it
   await savingUntilReleased(page, held);
-  // and: the book is saved without it
-  expect(await theBook(page)).toEqual([["Part One", [second]]]);
+  // and: the work is saved without it
+  expect(await theWork(page)).toEqual([["Part One", [second]]]);
 });
 
 test("undo and redo stand in the middle of the note, whatever the count says", async ({
   page,
 }) => {
   // given: two sections, the second with a long title, open in the writing view
-  const scenes = await aBookInTheWritingView(page, "SteadySteps", {
+  const scenes = await aWorkInTheWritingView(page, "SteadySteps", {
     "Part One": 1,
     "The long second part of the work": 1,
   });
@@ -297,11 +297,11 @@ test("undo and redo stand in the middle of the note, whatever the count says", a
   expect(await steps.boundingBox()).toEqual(before);
 });
 
-test("the word count follows the section being written in, and counts the book on a click", async ({
+test("the word count follows the section being written in, and counts the work on a click", async ({
   page,
 }) => {
   // given: two sections of a scene each, open in the writing view
-  const scenes = await aBookInTheWritingView(page, "Counting", { "Part One": 1, "Part Two": 1 });
+  const scenes = await aWorkInTheWritingView(page, "Counting", { "Part One": 1, "Part Two": 1 });
 
   // when: the first section's scene is written in
   await scene(page, scenes["Part One"][0]).click();
@@ -317,7 +317,7 @@ test("the word count follows the section being written in, and counts the book o
 
   // when: the count is clicked
   await wordCount(page).click();
-  // then: it counts the whole book
+  // then: it counts the whole work
   await expect(wordCount(page)).toHaveText("5 words in the work");
   // when: it is clicked again
   await wordCount(page).click();
@@ -340,7 +340,7 @@ test("a section's word count takes in the sections nested in it", async ({
 }) => {
   // given: a section with a scene and a nested section with one, and another section after
   await aNewProject(page, "CountingNested");
-  const { outline, ids } = await aBookShaped(page, [
+  const { outline, ids } = await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Chapter 1", under: "Part One" },
     { title: "Part Two", after: "Part One" },
@@ -373,15 +373,15 @@ test("a section's word count takes in the sections nested in it", async ({
   await expect(wordCount(page)).toHaveText("5 words in “Part One”");
   // when: the count is clicked
   await wordCount(page).click();
-  // then: it counts the whole book
+  // then: it counts the whole work
   await expect(wordCount(page)).toHaveText("6 words in the work");
 });
 
 test("before the cursor is anywhere, the word count counts the first section", async ({
   page,
 }) => {
-  // when: a book is opened in the writing view
-  await aBookInTheWritingView(page, "CountingFirst", { "Part One": 1, "Part Two": 0 });
+  // when: a work is opened in the writing view
+  await aWorkInTheWritingView(page, "CountingFirst", { "Part One": 1, "Part Two": 0 });
 
   // then: the count is of the first section
   await expect(wordCount(page)).toHaveText("0 words in “Part One”");
@@ -390,9 +390,9 @@ test("before the cursor is anywhere, the word count counts the first section", a
 test("on a phone the status bar holds undo and the count, and the tools wait in a sheet", async ({
   page,
 }) => {
-  // given: a book open in the writing view on a phone
+  // given: a work open in the writing view on a phone
   await page.setViewportSize({ width: 390, height: 844 });
-  await aBookInTheWritingView(page, "PhoneBar", { "Part One": 1 });
+  await aWorkInTheWritingView(page, "PhoneBar", { "Part One": 1 });
   const note = statusNote(page);
   const more = note.getByRole("button", { name: "More" });
   const focus = note.getByRole("button", { name: "Focus mode" });

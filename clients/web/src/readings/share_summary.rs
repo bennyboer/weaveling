@@ -12,7 +12,7 @@ use crate::speech;
 /// Each row leads back to the step it was chosen on.
 pub(crate) fn summed_up(chosen: Chosen, step: RwSignal<Step>) -> impl IntoView {
     let what = move || match chosen.what.get() {
-        What::Book => speech::say("share-whole"),
+        What::Work => speech::say("share-whole"),
         What::Sections => {
             let count = crate::readings::share_summary::held_in(chosen.run.get());
             speech::say_with("share-summary-sections", &[("count", count.into())])

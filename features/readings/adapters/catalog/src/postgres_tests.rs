@@ -81,14 +81,14 @@ mod texts {
 
 mod outlines {
     use super::*;
-    use crate::outline_postgres::PostgresKnownBooks;
+    use crate::outline_postgres::PostgresKnownWorks;
 
     #[async_trait]
-    impl Workbench for OnPostgres<PostgresKnownBooks> {
-        type Catalog = PostgresKnownBooks;
+    impl Workbench for OnPostgres<PostgresKnownWorks> {
+        type Catalog = PostgresKnownWorks;
 
         async fn setup() -> Self {
-            OnPostgres::over(PostgresKnownBooks::new).await
+            OnPostgres::over(PostgresKnownWorks::new).await
         }
 
         fn catalog(&self) -> &Self::Catalog {
@@ -108,7 +108,7 @@ mod outlines {
         }
     }
 
-    crate::outline_suite::outline_conformance_tests!(OnPostgres<PostgresKnownBooks>);
+    crate::outline_suite::outline_conformance_tests!(OnPostgres<PostgresKnownWorks>);
 }
 
 mod copies {

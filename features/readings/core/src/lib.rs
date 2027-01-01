@@ -16,12 +16,12 @@ mod reading_copy_tests;
 mod readings_tests;
 
 pub use catalog::{
-    BookOutline, CatalogError, KnownBooks, KnownSceneTexts, OutlinedSection, ReadingCopyCatalog,
-    ReadingCopyContents, ReadingCopySummary,
+    CatalogError, KnownSceneTexts, KnownWorks, OutlinedSection, ReadingCopyCatalog,
+    ReadingCopyContents, ReadingCopySummary, WorkOutline,
 };
 pub use contents::{Block, Contents, FigureSize, Marks, Part, Run};
 pub use error::ReadingsError;
-pub use following::{BookFollowers, NobodyFollows};
+pub use following::{NobodyFollows, WorkFollowers};
 pub use id::ReadingCopyId;
 pub use link::{AssetLink, ProjectLink, ReadingCopyLink, SceneLink, SectionLink};
 pub use reading_copies::{Extent, ListedReadingCopy, Shared};

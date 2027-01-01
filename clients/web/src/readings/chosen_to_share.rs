@@ -17,7 +17,7 @@ pub(crate) const KEPT_BY_DEFAULT: i64 = 90;
 /// What of the work is shared: the whole work, a run of sections, or a run of scenes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum What {
-    Book,
+    Work,
     Sections,
     Scenes,
 }
@@ -31,7 +31,7 @@ fn unfinished(
 ) -> bool {
     name.trim().is_empty()
         || match what {
-            What::Book => false,
+            What::Work => false,
             What::Sections => run.is_none(),
             What::Scenes => scene_run.is_none(),
         }
@@ -58,7 +58,7 @@ impl Chosen {
         let kept = RwSignal::new(KeptFor::Days(KEPT_BY_DEFAULT));
 
         Self {
-            what: RwSignal::new(What::Book),
+            what: RwSignal::new(What::Work),
             run: RwSignal::new(None),
             scene_run: RwSignal::new(None),
             name: RwSignal::new(speech::say_with(
@@ -142,7 +142,7 @@ fn to_shared_dto(
     sections: &[OutlinedSection],
 ) -> Option<SharedDTO> {
     match what {
-        What::Book => Some(SharedDTO::Book),
+        What::Work => Some(SharedDTO::Work),
         What::Sections => {
             let (first, last) = run?;
 
@@ -197,10 +197,10 @@ mod tests {
         let sections = [];
 
         // when: what to send is asked
-        let sent = to_shared_dto(What::Book, None, None, &sections);
+        let sent = to_shared_dto(What::Work, None, None, &sections);
 
         // then: it is the whole work
-        assert_eq!(sent, Some(SharedDTO::Book));
+        assert_eq!(sent, Some(SharedDTO::Work));
     }
 
     #[test]
@@ -248,8 +248,8 @@ mod tests {
     #[test]
     fn a_copy_without_a_name_or_a_run_where_one_is_needed_is_unfinished() {
         // expect: a named whole work is finished, a blank name is not
-        assert!(!unfinished("Spring", What::Book, None, None));
-        assert!(unfinished("  ", What::Book, None, None));
+        assert!(!unfinished("Spring", What::Work, None, None));
+        assert!(unfinished("  ", What::Work, None, None));
         // and: sections or scenes need their own run ticked
         assert!(unfinished("Spring", What::Sections, None, Some((0, 1))));
         assert!(!unfinished("Spring", What::Sections, Some((0, 1)), None));

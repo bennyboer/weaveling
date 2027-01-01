@@ -1,9 +1,9 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookWithScenes } from "./support/book";
+import { aWorkWithScenes } from "./support/work";
 import { aLooseScene, aNewProject } from "./support/shell";
 import {
-  aBookInTheWritingView,
+  aWorkInTheWritingView,
   asked,
   backToWhereILeftOff,
   backToWhereYouLeftOffButton,
@@ -20,7 +20,7 @@ import {
   inspectorTab,
   sectionActions,
   statusNote,
-  theBook,
+  theWork,
   titled,
   inspectedSceneTitle,
 } from "./support/writing";
@@ -50,18 +50,18 @@ async function aSceneBegunHere(page: Page) {
   return begun;
 }
 
-test("the switch shows the book on one side and the scenes outside it on the other", async ({
+test("the switch shows the work on one side and the scenes outside it on the other", async ({
   page,
 }) => {
-  // given: a scene in the work and one outside it, the book open in the writing view
+  // given: a scene in the work and one outside it, the work open in the writing view
   await aNewProject(page, "Sides");
-  const [placed] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [placed] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   const loose = await aLooseScene(page);
   await openTheWritingView(page);
-  // then: the book's scene is shown, not the other
+  // then: the work's scene is shown, not the other
   await expect(scene(page, placed)).toBeVisible();
   await expect(scene(page, loose)).toHaveCount(0);
-  // and: the switch counts one scene outside the book
+  // and: the switch counts one scene outside the work
   await expect(
     sides(page).getByRole("link", { name: /Not in the work/ }),
   ).toContainText("1");
@@ -69,7 +69,7 @@ test("the switch shows the book on one side and the scenes outside it on the oth
   // when: the other side is opened
   await openTheLooseSide(page);
 
-  // then: the scene outside the book is shown, not the book's
+  // then: the scene outside the work is shown, not the work's
   await expect(scene(page, loose)).toBeVisible();
   await expect(scene(page, placed)).toHaveCount(0);
   // and: the switch marks the other side
@@ -81,12 +81,12 @@ test("the switch shows the book on one side and the scenes outside it on the oth
   ).not.toHaveAttribute("aria-current", "page");
 });
 
-test("a scene outside the book is written in on its side and kept", async ({
+test("a scene outside the work is written in on its side and kept", async ({
   page,
 }) => {
-  // given: a scene outside the book, its side open
+  // given: a scene outside the work, its side open
   await aNewProject(page, "LooseWriting");
-  await aBookWithScenes(page, { "Part One": 1 });
+  await aWorkWithScenes(page, { "Part One": 1 });
   const loose = await aLooseScene(page);
   await openTheWritingView(page);
   await openTheLooseSide(page);
@@ -102,12 +102,12 @@ test("a scene outside the book is written in on its side and kept", async ({
     .toBe("Cut, but kept.");
 });
 
-test("the arrow keys walk among the scenes outside the book", async ({
+test("the arrow keys walk among the scenes outside the work", async ({
   page,
 }) => {
-  // given: two scenes outside the book, the cursor in the first
+  // given: two scenes outside the work, the cursor in the first
   await aNewProject(page, "LooseWalk");
-  await aBookWithScenes(page, { "Part One": 1 });
+  await aWorkWithScenes(page, { "Part One": 1 });
   const first = await aLooseScene(page);
   const second = await aLooseScene(page);
   await openTheWritingView(page);
@@ -126,14 +126,14 @@ test("the arrow keys walk among the scenes outside the book", async ({
 test("each side counts its own words", async ({ page }) => {
   // given: a scene in the work with two words, and a scene outside it
   await aNewProject(page, "LooseCount");
-  const [placed] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [placed] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   const loose = await aLooseScene(page);
   await openTheWritingView(page);
   await scene(page, placed).click();
   await page.keyboard.type("Two words.");
   await expect(saveState(page)).toHaveText("All saved");
 
-  // when: the scene outside the book is written in
+  // when: the scene outside the work is written in
   await openTheLooseSide(page);
   await scene(page, loose).click();
   await page.keyboard.type("Three more words.");
@@ -142,21 +142,21 @@ test("each side counts its own words", async ({ page }) => {
   await expect(statusNote(page).locator(".word-count")).toHaveText(
     "3 words not in the work",
   );
-  // when: the book is opened again
+  // when: the work is opened again
   await expect(saveState(page)).toHaveText("All saved");
   await sides(page)
     .getByRole("link", { name: "The work", exact: true })
     .click();
-  // then: the book counts its own
+  // then: the work counts its own
   await expect(statusNote(page).locator(".word-count")).toContainText(
     "2 words",
   );
 });
 
-test("the tray names a scene outside the book", async ({ page }) => {
-  // given: a named scene outside the book, its side open
+test("the tray names a scene outside the work", async ({ page }) => {
+  // given: a named scene outside the work, its side open
   await aNewProject(page, "LooseTray");
-  await aBookWithScenes(page, { "Part One": 1 });
+  await aWorkWithScenes(page, { "Part One": 1 });
   const loose = await aLooseScene(page);
   await titled(page, loose, "The cut scene");
   await openTheWritingView(page);
@@ -174,7 +174,7 @@ test("with every scene in the work, the switch stays out of the way and the othe
   page,
 }) => {
   // given: every scene in the work, open in the writing view
-  await aBookInTheWritingView(page, "NoLoose", { "Part One": 1 });
+  await aWorkInTheWritingView(page, "NoLoose", { "Part One": 1 });
   await expect(flow(page).locator(".scene")).toHaveCount(1);
   // then: no switch is shown
   await expect(sides(page)).toHaveCount(0);
@@ -193,12 +193,12 @@ test("with every scene in the work, the switch stays out of the way and the othe
   ).toBeVisible();
 });
 
-test("a scene outside the book is offered its own ways, and Enter twice begins nothing", async ({
+test("a scene outside the work is offered its own ways, and Enter twice begins nothing", async ({
   page,
 }) => {
-  // given: a scene outside the book, written in on its side
+  // given: a scene outside the work, written in on its side
   await aNewProject(page, "LooseMenu");
-  await aBookWithScenes(page, { "Part One": 1 });
+  await aWorkWithScenes(page, { "Part One": 1 });
   const loose = await aLooseScene(page);
   await openTheWritingView(page);
   await openTheLooseSide(page);
@@ -212,7 +212,7 @@ test("a scene outside the book is offered its own ways, and Enter twice begins n
   // and: its menu is opened
   await sceneActions(page, loose).click();
 
-  // then: it offers what suits a scene outside the book
+  // then: it offers what suits a scene outside the work
   await expect(
     flow(page).getByRole("menuitem"),
     "taking out of the work means nothing for a scene not in it",
@@ -226,15 +226,15 @@ test("a scene outside the book is offered its own ways, and Enter twice begins n
   ).toHaveText(["Alone.", "", "Still here."]);
 });
 
-test("writing outside the book leaves where you left off in the work alone", async ({
+test("writing outside the work leaves where you left off in the work alone", async ({
   page,
 }) => {
-  // given: a scene far down the book written in last there
+  // given: a scene far down the work written in last there
   await aNewProject(page, "LooseLeftOff");
-  const second = (await aBookWithScenes(page, { "Part One": 14 }))[
+  const second = (await aWorkWithScenes(page, { "Part One": 14 }))[
     "Part One"
   ][11];
-  // and: a scene outside the book written in after it
+  // and: a scene outside the work written in after it
   const loose = await aLooseScene(page);
   await openTheWritingView(page);
   await flow(page)
@@ -248,7 +248,7 @@ test("writing outside the book leaves where you left off in the work alone", asy
   await page.keyboard.type("Elsewhere.");
   await expect(saveState(page)).toHaveText("All saved");
 
-  // when: the book is opened again
+  // when: the work is opened again
   await sides(page)
     .getByRole("link", { name: "The work", exact: true })
     .click();
@@ -262,9 +262,9 @@ test("writing outside the book leaves where you left off in the work alone", asy
 test("a scene left empty where I left off is offered back as an empty scene", async ({
   page,
 }) => {
-  // given: a scene far down the book left empty where the author left off
+  // given: a scene far down the work left empty where the author left off
   await aNewProject(page, "LeftEmpty");
-  const second = (await aBookWithScenes(page, { "Part One": 14 }))[
+  const second = (await aWorkWithScenes(page, { "Part One": 14 }))[
     "Part One"
   ][11];
   await aLooseScene(page);
@@ -279,7 +279,7 @@ test("a scene left empty where I left off is offered back as an empty scene", as
   // and: the other side opened
   await openTheLooseSide(page);
 
-  // when: the book is opened again
+  // when: the work is opened again
   await sides(page)
     .getByRole("link", { name: "The work", exact: true })
     .click();
@@ -290,17 +290,17 @@ test("a scene left empty where I left off is offered back as an empty scene", as
   ).toHaveText("An empty scene");
 });
 
-test("a scene outside the book is brought into the section chosen, and the cursor lands in it", async ({
+test("a scene outside the work is brought into the section chosen, and the cursor lands in it", async ({
   page,
 }) => {
-  // given: a named scene outside the book, with two sections in it
+  // given: a named scene outside the work, with two sections in it
   await aNewProject(page, "BringingIn");
-  const scenes = await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 });
   const loose = await aLooseScene(page);
   await titled(page, loose, "The cut scene");
   await openTheWritingView(page);
   await openTheLooseSide(page);
-  // when: bringing it into the book is chosen
+  // when: bringing it into the work is chosen
   await sceneActions(page, loose).click();
   await menuItem(page, "Bring into the work…").click();
 
@@ -317,27 +317,27 @@ test("a scene outside the book is brought into the section chosen, and the curso
   // when: the second section is chosen
   await placingDialog(page).getByRole("button", { name: "Part Two" }).click();
 
-  // then: the book is opened with the cursor in the scene
+  // then: the work is opened with the cursor in the scene
   await expect(page).toHaveURL(/\/write$/);
   await expect(scene(page, loose)).toBeFocused();
   // and: the scene is saved at the end of the section
   await expect
-    .poll(() => theBook(page))
+    .poll(() => theWork(page))
     .toEqual([
       ["Part One", scenes["Part One"]],
       ["Part Two", [...scenes["Part Two"], loose]],
     ]);
-  // and: the switch goes, with nothing left outside the book
+  // and: the switch goes, with nothing left outside the work
   await expect(
     sides(page),
-    "with the last scene brought in, nothing is left outside the book",
+    "with the last scene brought in, nothing is left outside the work",
   ).toHaveCount(0);
 });
 
-test("a scene outside the book goes into the trash at once", async ({ page }) => {
-  // given: a scene outside the book
+test("a scene outside the work goes into the trash at once", async ({ page }) => {
+  // given: a scene outside the work
   await aNewProject(page, "LooseDelete");
-  await aBookWithScenes(page, { "Part One": 1 });
+  await aWorkWithScenes(page, { "Part One": 1 });
   const loose = await aLooseScene(page);
   await openTheWritingView(page);
   await openTheLooseSide(page);
@@ -358,10 +358,10 @@ test("a scene outside the book goes into the trash at once", async ({ page }) =>
     .toBe(409);
 });
 
-test("a scene outside the book comes back with the toast's Undo", async ({ page }) => {
-  // given: a scene outside the book, deleted
+test("a scene outside the work comes back with the toast's Undo", async ({ page }) => {
+  // given: a scene outside the work, deleted
   await aNewProject(page, "LooseUndone");
-  await aBookWithScenes(page, { "Part One": 1 });
+  await aWorkWithScenes(page, { "Part One": 1 });
   const loose = await aLooseScene(page);
   await openTheWritingView(page);
   await openTheLooseSide(page);
@@ -372,7 +372,7 @@ test("a scene outside the book comes back with the toast's Undo", async ({ page 
   // when: the toast's Undo is pressed
   await page.locator(".toast.info").getByRole("button", { name: "Undo" }).click();
 
-  // then: it is outside the book again
+  // then: it is outside the work again
   await expect(scene(page, loose)).toBeVisible();
   // and: kept on the server
   await expect
@@ -380,12 +380,12 @@ test("a scene outside the book comes back with the toast's Undo", async ({ page 
     .toBe(200);
 });
 
-test("Escape in the section dialog leaves the scene outside the book", async ({
+test("Escape in the section dialog leaves the scene outside the work", async ({
   page,
 }) => {
-  // given: bringing a scene outside the book into it asked
+  // given: bringing a scene outside the work into it asked
   await aNewProject(page, "BringingInEscape");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const loose = await aLooseScene(page);
   await openTheWritingView(page);
   await openTheLooseSide(page);
@@ -398,18 +398,18 @@ test("Escape in the section dialog leaves the scene outside the book", async ({
 
   // then: the question goes
   await expect(placingDialog(page)).toBeHidden();
-  // and: the scene is still outside the book
+  // and: the scene is still outside the work
   await expect(scene(page, loose)).toBeVisible();
-  // and: the book is unchanged
-  expect(await theBook(page)).toEqual([["Part One", scenes["Part One"]]]);
+  // and: the work is unchanged
+  expect(await theWork(page)).toEqual([["Part One", scenes["Part One"]]]);
 });
 
-test("a scene outside the book followed into the book's side opens the other side at it", async ({
+test("a scene outside the work followed into the work's side opens the other side at it", async ({
   page,
 }) => {
-  // given: two scenes outside the book, the book open in the writing view
+  // given: two scenes outside the work, the work open in the writing view
   await aNewProject(page, "FollowLoose");
-  await aBookWithScenes(page, { "Part One": 1 });
+  await aWorkWithScenes(page, { "Part One": 1 });
   await aLooseScene(page);
   const wanted = await aLooseScene(page);
   await openTheWritingView(page);
@@ -422,21 +422,21 @@ test("a scene outside the book followed into the book's side opens the other sid
   await expect(scene(page, wanted)).toBeFocused();
 });
 
-test("a scene in the work followed into the other side goes back to the book", async ({
+test("a scene in the work followed into the other side goes back to the work", async ({
   page,
 }) => {
-  // given: a scene in the work and one outside it, the book open in the writing view
+  // given: a scene in the work and one outside it, the work open in the writing view
   await aNewProject(page, "FollowPlaced");
-  const [, wanted] = (await aBookWithScenes(page, { "Part One": 2 }))[
+  const [, wanted] = (await aWorkWithScenes(page, { "Part One": 2 }))[
     "Part One"
   ];
   await aLooseScene(page);
   await openTheWritingView(page);
 
-  // when: the book's scene is followed on the other side
+  // when: the work's scene is followed on the other side
   await following(page, "/write/loose", wanted);
 
-  // then: the book opens with the cursor in it
+  // then: the work opens with the cursor in it
   await expect(page).toHaveURL(/\/write$/);
   await expect(scene(page, wanted)).toBeFocused();
 });
@@ -444,9 +444,9 @@ test("a scene in the work followed into the other side goes back to the book", a
 test("each side lands where you left off on it", async ({ page }) => {
   // given: a short window
   await page.setViewportSize({ width: 1280, height: 420 });
-  // and: a long book and many scenes outside it, each side written in far down
+  // and: a long work and many scenes outside it, each side written in far down
   await aNewProject(page, "LeftOffSides");
-  const placed = (await aBookWithScenes(page, { "Part One": 14 }))[
+  const placed = (await aWorkWithScenes(page, { "Part One": 14 }))[
     "Part One"
   ][11];
   let loose = "";
@@ -458,7 +458,7 @@ test("each side lands where you left off on it", async ({ page }) => {
     .locator(`[data-place-of="${placed}"]`)
     .scrollIntoViewIfNeeded();
   await scene(page, placed).click();
-  await page.keyboard.type("In the book.");
+  await page.keyboard.type("In the work.");
   await openTheLooseSide(page);
   await flow(page)
     .locator(`[data-place-of="${loose}"]`)
@@ -471,9 +471,9 @@ test("each side lands where you left off on it", async ({ page }) => {
   await page.reload();
   // and: the author goes back to where she left off
   await backToWhereILeftOff(page);
-  // then: the cursor is where she left off outside the book
+  // then: the cursor is where she left off outside the work
   await expect(scene(page, loose)).toBeFocused();
-  // when: the book is opened again
+  // when: the work is opened again
   await sides(page)
     .getByRole("link", { name: "The work", exact: true })
     .click();
@@ -487,9 +487,9 @@ test("each side lands where you left off on it", async ({ page }) => {
 test("the other side starts in its first scene when nothing was left off there", async ({
   page,
 }) => {
-  // given: two scenes outside the book, nothing written on its side
+  // given: two scenes outside the work, nothing written on its side
   await aNewProject(page, "LooseFirst");
-  await aBookWithScenes(page, { "Part One": 1 });
+  await aWorkWithScenes(page, { "Part One": 1 });
   const first = await aLooseScene(page);
   await aLooseScene(page);
   await openTheWritingView(page);
@@ -505,7 +505,7 @@ test("a scene begun in the view and taken out of the work shows up outside it at
   page,
 }) => {
   // given: a scene begun in the view, all scenes in the work
-  await aBookInTheWritingView(page, "TakenOutAtOnce", { "Part One": 0 });
+  await aWorkInTheWritingView(page, "TakenOutAtOnce", { "Part One": 0 });
   const begun = await aSceneBegunHere(page);
   await expect(sides(page)).toHaveCount(0);
 
@@ -518,16 +518,16 @@ test("a scene begun in the view and taken out of the work shows up outside it at
     sides(page).getByRole("link", { name: /Not in the work/ }),
     "the view knows of the scene it began, though the listing it opened with does not",
   ).toContainText("1");
-  // and: it is outside the book with its words
+  // and: it is outside the work with its words
   await openTheLooseSide(page);
   await expect(scene(page, begun)).toHaveText("Begun here.");
 });
 
-test("the scenes of a section removed from the book show up outside it at once", async ({
+test("the scenes of a section removed from the work show up outside it at once", async ({
   page,
 }) => {
   // given: a scene begun in the view in a section of its own
-  await aBookInTheWritingView(page, "RemovedAtOnce", {
+  await aWorkInTheWritingView(page, "RemovedAtOnce", {
     "Part One": 0,
     "Part Two": 1,
   });
@@ -542,7 +542,7 @@ test("the scenes of a section removed from the book show up outside it at once",
   await expect(
     sides(page).getByRole("link", { name: /Not in the work/ }),
   ).toContainText("1");
-  // and: it is outside the book
+  // and: it is outside the work
   await openTheLooseSide(page);
   await expect(scene(page, begun)).toBeVisible();
 });
@@ -552,7 +552,7 @@ test("a scene outside the work offers no reading copy from its menu", async ({
 }) => {
   // given: a scene outside the work, open on its side of the writing view
   await aNewProject(page, "ShareFromLoose");
-  await aBookWithScenes(page, { "Part One": 1 });
+  await aWorkWithScenes(page, { "Part One": 1 });
   const loose = await aLooseScene(page);
   await openTheWritingView(page);
   await openTheLooseSide(page);

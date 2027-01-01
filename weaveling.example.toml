@@ -65,7 +65,7 @@
 # data = "/home/author/weaveling"
 
 [accounts]
-# Whether people sign in, and each book is seen only by those let into it.
+# Whether people sign in, and each work is seen only by those let into it.
 # Off, there is one person, who owns everything: local mode.
 # WEAVELING_ACCOUNTS
 # enabled = true

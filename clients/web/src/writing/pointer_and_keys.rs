@@ -92,7 +92,7 @@ fn dragged(
         }
         choosing_by_dragging.set_value(true);
         desk.choosing.begin_at(from);
-        crate::writing::choosing::hand_the_keys_to_the_book();
+        crate::writing::choosing::hand_the_keys_to_the_work();
     }
     desk.choosing.reach_to(over);
     drawn_again_after_the_browser(desk);
@@ -107,7 +107,7 @@ fn typed(event: &KeyboardEvent, desk: WritingDesk) {
         return;
     }
     if let Some(walking) = walking_asked(event)
-        && in_the_book(event)
+        && in_the_work(event)
     {
         event.prevent_default();
         crate::writing::pointer_and_keys::heading_saved(event);
@@ -136,7 +136,7 @@ fn walking_asked(event: &KeyboardEvent) -> Option<Walking> {
     }
 }
 
-/// Whether a key pressed is meant for the book: in a scene's text, or nowhere one writes.
+/// Whether a key pressed is meant for the work: in a scene's text, or nowhere one writes.
 /// A field, a heading and a dialog keep the browser's own undo.
 /// Leaves a heading the keys were pressed in, so what is written in it is saved as a step first.
 fn heading_saved(event: &KeyboardEvent) {
@@ -149,7 +149,7 @@ fn heading_saved(event: &KeyboardEvent) {
     }
 }
 
-fn in_the_book(event: &KeyboardEvent) -> bool {
+fn in_the_work(event: &KeyboardEvent) -> bool {
     let Some(target) = event
         .target()
         .and_then(|target| target.dyn_into::<Element>().ok())
@@ -285,7 +285,7 @@ fn reached_by_shift_click(clicked: Stop, desk: WritingDesk) -> bool {
             return false;
         }
         desk.choosing.begin_at(here);
-        crate::writing::choosing::hand_the_keys_to_the_book();
+        crate::writing::choosing::hand_the_keys_to_the_work();
     }
     desk.choosing.reach_to(clicked);
 

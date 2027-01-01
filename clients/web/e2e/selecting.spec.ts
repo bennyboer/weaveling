@@ -9,8 +9,8 @@ import {
   openView,
   views,
 } from "./support/shell";
-import { aBookShaped, aBookWithScenes } from "./support/book";
-import { aBookInTheWritingView, flow, scene, theBook } from "./support/writing";
+import { aWorkShaped, aWorkWithScenes } from "./support/work";
+import { aWorkInTheWritingView, flow, scene, theWork } from "./support/writing";
 
 const chosen = (page: Page) =>
   flow(page)
@@ -19,8 +19,8 @@ const chosen = (page: Page) =>
       slots.map((slot) => slot.getAttribute("data-place-of")),
     );
 
-async function aBook(page: Page, named: string, scenes: number) {
-  const made = await aBookInTheWritingView(page, named, { "Part One": scenes });
+async function aWork(page: Page, named: string, scenes: number) {
+  const made = await aWorkInTheWritingView(page, named, { "Part One": scenes });
 
   return made["Part One"];
 }
@@ -33,8 +33,8 @@ async function written(page: Page, id: string, text: string) {
 test("Shift+Down at a scene's end chooses the scene, then takes in the next, and Shift+Up gives it back", async ({
   page,
 }) => {
-  // given: a book of three scenes, the cursor at the end of the first
-  const [first, second, third] = await aBook(page, "Down", 3);
+  // given: a work of three scenes, the cursor at the end of the first
+  const [first, second, third] = await aWork(page, "Down", 3);
   await written(page, first, "The first scene.");
 
   // when: Shift+Down is pressed
@@ -62,8 +62,8 @@ test("Shift+Down at a scene's end chooses the scene, then takes in the next, and
 test("Shift+Up at a scene's top chooses the scene and takes in those above", async ({
   page,
 }) => {
-  // given: a book of three scenes, the cursor at the top of the last
-  const [first, second, third] = await aBook(page, "Up", 3);
+  // given: a work of three scenes, the cursor at the top of the last
+  const [first, second, third] = await aWork(page, "Up", 3);
   await written(page, third, "The third scene.");
   await page.keyboard.press("ControlOrMeta+Home");
 
@@ -83,7 +83,7 @@ test("inside a scene, Shift+Down still selects text as it always did", async ({
   page,
 }) => {
   // given: a scene of two lines, the cursor at its top
-  const [first] = await aBook(page, "Inside", 2);
+  const [first] = await aWork(page, "Inside", 2);
   await written(page, first, "One line.");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Another line.");
@@ -101,11 +101,11 @@ test("inside a scene, Shift+Down still selects text as it always did", async ({
   );
 });
 
-test("Ctrl+A chooses the scene's text, and pressed again the whole book", async ({
+test("Ctrl+A chooses the scene's text, and pressed again the whole work", async ({
   page,
 }) => {
-  // given: the cursor in a scene of a book
-  const scenes = await aBook(page, "Everything", 3);
+  // given: the cursor in a scene of a work
+  const scenes = await aWork(page, "Everything", 3);
   await written(page, scenes[1], "The middle scene.");
 
   // when: Ctrl+A is pressed
@@ -119,7 +119,7 @@ test("Ctrl+A chooses the scene's text, and pressed again the whole book", async 
   // when: Ctrl+A is pressed again
   await page.keyboard.press("ControlOrMeta+A");
 
-  // then: the whole book is chosen
+  // then: the whole work is chosen
   await expect.poll(() => chosen(page)).toEqual(scenes);
 });
 
@@ -127,7 +127,7 @@ test("Escape lets the scenes go and puts the cursor back where it was", async ({
   page,
 }) => {
   // given: two scenes chosen from the cursor in the first
-  const [first, second] = await aBook(page, "Escaping", 2);
+  const [first, second] = await aWork(page, "Escaping", 2);
   await written(page, first, "Back here");
   await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press("Shift+ArrowDown");
@@ -147,7 +147,7 @@ test("Escape lets the scenes go and puts the cursor back where it was", async ({
 
 test("an arrow without Shift lets the scenes go too", async ({ page }) => {
   // given: a scene chosen from the cursor in it
-  const [first] = await aBook(page, "Arrow", 2);
+  const [first] = await aWork(page, "Arrow", 2);
   await written(page, first, "Here.");
   await page.keyboard.press("Shift+ArrowDown");
   await expect.poll(() => chosen(page)).toEqual([first]);
@@ -165,7 +165,7 @@ test("an arrow without Shift lets the scenes go too", async ({ page }) => {
 
 test("clicking into a scene lets the chosen ones go", async ({ page }) => {
   // given: a scene chosen
-  const [first, second] = await aBook(page, "Clicking", 2);
+  const [first, second] = await aWork(page, "Clicking", 2);
   await written(page, first, "Chosen.");
   await page.keyboard.press("Shift+ArrowDown");
   await expect.poll(() => chosen(page)).toEqual([first]);
@@ -181,7 +181,7 @@ test("typing while scenes are chosen changes nothing in them", async ({
   page,
 }) => {
   // given: a scene chosen
-  const [first] = await aBook(page, "Typing", 2);
+  const [first] = await aWork(page, "Typing", 2);
   await written(page, first, "Untouched.");
   await page.keyboard.press("Shift+ArrowDown");
   await expect.poll(() => chosen(page)).toEqual([first]);
@@ -193,11 +193,11 @@ test("typing while scenes are chosen changes nothing in them", async ({
   await expect(scene(page, first)).toHaveText("Untouched.");
 });
 
-test("taking in scenes reaches down the book, bringing each into sight", async ({
+test("taking in scenes reaches down the work, bringing each into sight", async ({
   page,
 }) => {
-  // given: a book of fourteen scenes, the cursor in the first
-  const scenes = await aBook(page, "FarDown", 14);
+  // given: a work of fourteen scenes, the cursor in the first
+  const scenes = await aWork(page, "FarDown", 14);
   await written(page, scenes[0], "The top.");
 
   // when: Shift+Down is pressed fourteen times
@@ -213,10 +213,10 @@ test("taking in scenes reaches down the book, bringing each into sight", async (
   ).toBeInViewport();
 });
 
-test("scenes outside the book are chosen the same way", async ({ page }) => {
-  // given: two scenes outside the book, the cursor in the first
+test("scenes outside the work are chosen the same way", async ({ page }) => {
+  // given: two scenes outside the work, the cursor in the first
   await aNewProject(page, "Outside");
-  await aBookWithScenes(page, { "Part One": 1 });
+  await aWorkWithScenes(page, { "Part One": 1 });
   const first = await aLooseScene(page);
   const second = await aLooseScene(page);
   await openView(page, "Write");
@@ -249,8 +249,8 @@ const spannedBySelection = (page: Page) =>
 test("chosen scenes are shown as the browser's own selection, from the first to the last", async ({
   page,
 }) => {
-  // given: a book of three scenes, with some text selected in the first
-  const [first, second, third] = await aBook(page, "Shown", 3);
+  // given: a work of three scenes, with some text selected in the first
+  const [first, second, third] = await aWork(page, "Shown", 3);
   await written(page, first, "Some words");
   await page.keyboard.press("Shift+ArrowLeft");
   await page.keyboard.press("Shift+ArrowLeft");
@@ -262,10 +262,10 @@ test("chosen scenes are shown as the browser's own selection, from the first to 
 
   // then: the browser's selection spans them
   await expect.poll(() => spannedBySelection(page)).toEqual([first, second]);
-  // and: the book keeps the keys
+  // and: the work keeps the keys
   await expect(
     flow(page),
-    "the keys stay with the book while scenes are chosen",
+    "the keys stay with the work while scenes are chosen",
   ).toBeFocused();
 
   // when: the next scene is taken in
@@ -292,9 +292,9 @@ const headingsChosen = (page: Page) =>
 test("a heading is a step of its own when choosing across sections", async ({
   page,
 }) => {
-  // given: a book of two sections of one scene each, the cursor at the top of the second
+  // given: a work of two sections of one scene each, the cursor at the top of the second
   await aNewProject(page, "Headings");
-  const made = await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 });
+  const made = await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 });
   const [first] = made["Part One"];
   const [second] = made["Part Two"];
   await openView(page, "Write");
@@ -323,8 +323,8 @@ test("a heading is a step of its own when choosing across sections", async ({
 test("a scene already selected whole as text takes in the next one at the first press beyond it", async ({
   page,
 }) => {
-  // given: a book of three scenes, the cursor in the last
-  const [first, second, third] = await aBook(page, "Whole", 3);
+  // given: a work of three scenes, the cursor in the last
+  const [first, second, third] = await aWork(page, "Whole", 3);
   await written(page, third, "The last scene.");
 
   // when: Control+Shift+Up is pressed
@@ -348,9 +348,9 @@ test("a scene already selected whole as text takes in the next one at the first 
 test("ending a choosing on a heading puts the cursor in that heading", async ({
   page,
 }) => {
-  // given: a book of two sections, with the second's heading and scene chosen
+  // given: a work of two sections, with the second's heading and scene chosen
   await aNewProject(page, "EndOnHeading");
-  const made = await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 });
+  const made = await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 });
   const [second] = made["Part Two"];
   await openView(page, "Write");
   await written(page, second, "Text.");
@@ -371,7 +371,7 @@ test("in an empty scene, Shift+Down chooses only that scene", async ({
   page,
 }) => {
   // given: the cursor in an empty scene
-  const [first, second] = await aBook(page, "EmptyScene", 3);
+  const [first, second] = await aWork(page, "EmptyScene", 3);
   await scene(page, first).click();
 
   // when: Shift+Down is pressed
@@ -395,7 +395,7 @@ test("Delete asks first, naming what is chosen, and Cancel keeps it chosen", asy
   page,
 }) => {
   // given: two scenes chosen
-  const [first, second] = await aBook(page, "Asking", 3);
+  const [first, second] = await aWork(page, "Asking", 3);
   await written(page, first, "One.");
   await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press("Shift+ArrowDown");
@@ -425,7 +425,7 @@ test("Escape closes the question and leaves the scenes chosen", async ({
   page,
 }) => {
   // given: a scene chosen, with the question of removing it open
-  const [first] = await aBook(page, "EscapeAsking", 2);
+  const [first] = await aWork(page, "EscapeAsking", 2);
   await written(page, first, "One.");
   await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press("Backspace");
@@ -444,7 +444,7 @@ test("taken out of the work, the chosen scenes wait among those not in it", asyn
   page,
 }) => {
   // given: two of three scenes chosen and asked about
-  const [first, second, third] = await aBook(page, "TakenOut", 3);
+  const [first, second, third] = await aWork(page, "TakenOut", 3);
   await written(page, first, "One.");
   await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press("Shift+ArrowDown");
@@ -455,8 +455,8 @@ test("taken out of the work, the chosen scenes wait among those not in it", asyn
     .getByRole("button", { name: "Take out of the work" })
     .click();
 
-  // then: the book keeps only the third
-  await expect.poll(() => theBook(page)).toEqual([["Part One", [third]]]);
+  // then: the work keeps only the third
+  await expect.poll(() => theWork(page)).toEqual([["Part One", [third]]]);
   // and: the two scenes still exist
   expect(await sceneExists(page, first)).toBe(true);
   expect(await sceneExists(page, second)).toBe(true);
@@ -467,9 +467,9 @@ test("taken out of the work, the chosen scenes wait among those not in it", asyn
   ).toContainText("2");
 });
 
-test("moved to the trash, the chosen scenes are gone from the book", async ({ page }) => {
+test("moved to the trash, the chosen scenes are gone from the work", async ({ page }) => {
   // given: two of three scenes chosen and asked about
-  const [first, second, third] = await aBook(page, "ForGood", 3);
+  const [first, second, third] = await aWork(page, "ForGood", 3);
   await written(page, second, "Two.");
   await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press("Shift+ArrowDown");
@@ -478,7 +478,7 @@ test("moved to the trash, the chosen scenes are gone from the book", async ({ pa
   // when: they are moved to the trash
   await removing(page).getByRole("button", { name: "Move to trash" }).click();
 
-  // then: the book shows only the first
+  // then: the work shows only the first
   await expect(scene(page, second)).toHaveCount(0);
   await expect(scene(page, third)).toHaveCount(0);
   await expect(scene(page, first)).toBeVisible();
@@ -486,15 +486,15 @@ test("moved to the trash, the chosen scenes are gone from the book", async ({ pa
   await expect.poll(() => sceneExists(page, second)).toBe(false);
   await expect.poll(() => sceneExists(page, third)).toBe(false);
   // and: the outline keeps their places
-  expect(await theBook(page)).toEqual([["Part One", [first, second, third]]]);
+  expect(await theWork(page)).toEqual([["Part One", [first, second, third]]]);
 });
 
 test("a chosen heading removes its section with the sections inside it and all their scenes", async ({
   page,
 }) => {
-  // given: a book of sections, one inside another, each with a scene
+  // given: a work of sections, one inside another, each with a scene
   await aNewProject(page, "Sections");
-  const { outline, ids } = await aBookShaped(page, [
+  const { outline, ids } = await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
     { title: "Inside Two", under: "Part Two" },
@@ -534,9 +534,9 @@ test("a chosen heading removes its section with the sections inside it and all t
     .getByRole("button", { name: "Take out of the work" })
     .click();
 
-  // then: the book keeps only the first section
+  // then: the work keeps only the first section
   await expect
-    .poll(() => theBook(page))
+    .poll(() => theWork(page))
     .toEqual([["Part One", [scenes["Part One"]]]]);
   // and: the scene of the section inside still exists
   expect(await sceneExists(page, scenes["Inside Two"])).toBe(true);
@@ -545,9 +545,9 @@ test("a chosen heading removes its section with the sections inside it and all t
 test("headings chosen without a scene among them are asked about as sections alone", async ({
   page,
 }) => {
-  // given: a book of two sections without scenes
+  // given: a work of two sections without scenes
   await aNewProject(page, "HeadingsAlone");
-  await aBookShaped(page, [
+  await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
   ]);
@@ -567,12 +567,12 @@ test("headings chosen without a scene among them are asked about as sections alo
   );
 });
 
-test("outside the book, chosen scenes can only be moved to the trash", async ({
+test("outside the work, chosen scenes can only be moved to the trash", async ({
   page,
 }) => {
-  // given: a scene outside the book, chosen
+  // given: a scene outside the work, chosen
   await aNewProject(page, "LooseDelete");
-  await aBookWithScenes(page, { "Part One": 1 });
+  await aWorkWithScenes(page, { "Part One": 1 });
   const first = await aLooseScene(page);
   await aLooseScene(page);
   await openView(page, "Write");
@@ -602,13 +602,13 @@ test("scenes begun in the view, taken out of the work, show among those outside 
   page,
 }) => {
   // given: a scene begun in the view
-  const [first] = await aBook(page, "BegunHere", 1);
+  const [first] = await aWork(page, "BegunHere", 1);
   await written(page, first, "Existing.");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Begun right here.");
-  await expect.poll(async () => (await theBook(page))[0][1].length).toBe(2);
-  const [, begun] = (await theBook(page))[0][1];
+  await expect.poll(async () => (await theWork(page))[0][1].length).toBe(2);
+  const [, begun] = (await theWork(page))[0][1];
   await expect(scene(page, begun)).toHaveText("Begun right here.");
   // and: the catalog not yet aware of it
   await page.keyboard.press("ControlOrMeta+End");
@@ -633,7 +633,7 @@ test("scenes begun in the view, taken out of the work, show among those outside 
     .getByRole("button", { name: "Take out of the work" })
     .click();
 
-  // then: it shows among those outside the book
+  // then: it shows among those outside the work
   const outside = page.getByRole("link", { name: /Not in the work/ });
   await expect(outside).toBeVisible();
   await outside.click();
@@ -660,7 +660,7 @@ test.describe("copying what is chosen", () => {
     page,
   }) => {
     // given: two scenes chosen, the second of two lines
-    const [first, second] = await aBook(page, "Copying", 3);
+    const [first, second] = await aWork(page, "Copying", 3);
     await written(page, second, "Second, line one.");
     await page.keyboard.press("Enter");
     await page.keyboard.type("Second, line two.");
@@ -681,7 +681,7 @@ test.describe("copying what is chosen", () => {
     page,
   }) => {
     // given: some text selected in a scene, with nothing chosen
-    const [first] = await aBook(page, "OrdinaryCopy", 2);
+    const [first] = await aWork(page, "OrdinaryCopy", 2);
     await written(page, first, "Keep this and not that.");
     await page.keyboard.press("Home");
     for (let step = 0; step < "Keep this".length; step++) {
@@ -695,7 +695,7 @@ test.describe("copying what is chosen", () => {
   test("a chosen heading is copied as a line of its own", async ({ page }) => {
     // given: two sections of a scene each, chosen across the heading between them
     await aNewProject(page, "CopyingHeadings");
-    const made = await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 });
+    const made = await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 });
     await openView(page, "Write");
     await written(page, made["Part One"][0], "One.");
     await written(page, made["Part Two"][0], "Two.");
@@ -708,22 +708,22 @@ test.describe("copying what is chosen", () => {
     await expect.poll(() => copied(page)).toBe("One.\n\nPart Two\n\nTwo.");
   });
 
-  test("a scene far down the book, not drawn, is copied all the same", async ({
+  test("a scene far down the work, not drawn, is copied all the same", async ({
     page,
   }) => {
-    // given: the last scene of a long book written
-    const scenes = await aBook(page, "CopyingFar", 60);
+    // given: the last scene of a long work written
+    const scenes = await aWork(page, "CopyingFar", 60);
     const last = scenes[59];
     await flow(page)
       .locator(`[data-place-of="${last}"]`)
       .scrollIntoViewIfNeeded();
-    await written(page, last, "Far down the book.");
+    await written(page, last, "Far down the work.");
     await expect
       .poll(
         async () =>
           (await (await page.request.get(`${API}/scenes/${last}`)).json()).text,
       )
-      .toBe("Far down the book.");
+      .toBe("Far down the work.");
     // and: the cursor in the first scene, far from the last
     await page.reload();
     await written(page, scenes[0], "At the top.");
@@ -732,7 +732,7 @@ test.describe("copying what is chosen", () => {
       "the last scene is far enough away not to be drawn",
     ).toHaveCount(0);
 
-    // when: the whole book is chosen
+    // when: the whole work is chosen
     await page.keyboard.press("ControlOrMeta+A");
     await page.keyboard.press("ControlOrMeta+A");
     await expect.poll(async () => (await chosen(page)).length).toBe(60);
@@ -740,14 +740,14 @@ test.describe("copying what is chosen", () => {
     // then: copying gives the far scene's text too
     await expect
       .poll(async () => (await copied(page)).split("\n\n"))
-      .toEqual(expect.arrayContaining(["At the top.", "Far down the book."]));
+      .toEqual(expect.arrayContaining(["At the top.", "Far down the work."]));
   });
 
   test("a far scene that cannot be read is told, rather than copied as nothing", async ({
     page,
   }) => {
-    // given: the cursor in the first scene of a long book
-    const scenes = await aBook(page, "CopyingRefused", 60);
+    // given: the cursor in the first scene of a long work
+    const scenes = await aWork(page, "CopyingRefused", 60);
     await written(page, scenes[0], "At the top.");
     // and: the last scene unreadable
     await page.route(`**/api/scenes/${scenes[59]}`, (route) =>
@@ -756,7 +756,7 @@ test.describe("copying what is chosen", () => {
     // and: something else on the clipboard
     await page.evaluate(() => navigator.clipboard.writeText("before"));
 
-    // when: the whole book is chosen and copied
+    // when: the whole work is chosen and copied
     await page.keyboard.press("ControlOrMeta+A");
     await page.keyboard.press("ControlOrMeta+A");
     await expect.poll(async () => (await chosen(page)).length).toBe(60);
@@ -793,7 +793,7 @@ test.describe("choosing with the mouse", () => {
     page,
   }) => {
     // given: three scenes with text
-    const [first, second, third] = await aBook(page, "Dragging", 3);
+    const [first, second, third] = await aWork(page, "Dragging", 3);
     await written(page, first, "First scene.");
     await written(page, second, "Second scene.");
     await written(page, third, "Third scene.");
@@ -811,8 +811,8 @@ test.describe("choosing with the mouse", () => {
     await expect
       .poll(() => spannedBySelection(page))
       .toEqual([first, second, third]);
-    // and: the book keeps the keys
-    await expect(flow(page), "the keys are with the book").toBeFocused();
+    // and: the work keeps the keys
+    await expect(flow(page), "the keys are with the work").toBeFocused();
     // when: Shift+Up is pressed
     await page.keyboard.press("Shift+ArrowUp");
     // then: the last is given back
@@ -821,7 +821,7 @@ test.describe("choosing with the mouse", () => {
 
   test("dragging back gives scenes back", async ({ page }) => {
     // given: three scenes with text
-    const [first, second, third] = await aBook(page, "DraggingBack", 3);
+    const [first, second, third] = await aWork(page, "DraggingBack", 3);
     await written(page, first, "First scene.");
     await written(page, second, "Second scene.");
     await written(page, third, "Third scene.");
@@ -838,7 +838,7 @@ test.describe("choosing with the mouse", () => {
     page,
   }) => {
     // given: a scene with text
-    const [first] = await aBook(page, "DraggingInside", 2);
+    const [first] = await aWork(page, "DraggingInside", 2);
     await written(page, first, "Only these words here.");
     const seen = (await scene(page, first).boundingBox())!;
 
@@ -862,7 +862,7 @@ test.describe("choosing with the mouse", () => {
   test("a drag across a section takes its heading in", async ({ page }) => {
     // given: two sections of a scene each
     await aNewProject(page, "DraggingHeadings");
-    const made = await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 });
+    const made = await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 });
     await openView(page, "Write");
     await written(page, made["Part One"][0], "One.");
     await written(page, made["Part Two"][0], "Two.");
@@ -881,7 +881,7 @@ test.describe("choosing with the mouse", () => {
 
   test("once let go, moving the mouse changes nothing", async ({ page }) => {
     // given: two of three scenes chosen with the mouse, and let go
-    const [first, second, third] = await aBook(page, "LetGo", 3);
+    const [first, second, third] = await aWork(page, "LetGo", 3);
     await written(page, first, "First scene.");
     await written(page, second, "Second scene.");
     await written(page, third, "Third scene.");
@@ -901,7 +901,7 @@ test.describe("choosing with the mouse", () => {
     page,
   }) => {
     // given: three scenes with text
-    const [first, second, third] = await aBook(page, "WithinLast", 3);
+    const [first, second, third] = await aWork(page, "WithinLast", 3);
     await written(page, first, "First scene.");
     await written(page, second, "Second scene.");
     await written(page, third, "Third scene, with a few more words in it.");
@@ -925,7 +925,7 @@ test.describe("choosing with the mouse", () => {
     page,
   }) => {
     // given: three scenes with text, the cursor in the first
-    const [first, second, third] = await aBook(page, "ShiftClick", 3);
+    const [first, second, third] = await aWork(page, "ShiftClick", 3);
     await written(page, first, "First scene.");
     await written(page, second, "Second scene.");
     await written(page, third, "Third scene.");
@@ -957,7 +957,7 @@ test.describe("choosing with the mouse", () => {
     page,
   }) => {
     // given: a scene with text, the cursor at its start
-    const [first] = await aBook(page, "ShiftClickInside", 2);
+    const [first] = await aWork(page, "ShiftClickInside", 2);
     await written(page, first, "Only these words here.");
     await page.keyboard.press("Home");
     const seen = (await scene(page, first).boundingBox())!;

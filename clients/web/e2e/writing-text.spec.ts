@@ -1,9 +1,9 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookWithScenes } from "./support/book";
+import { aWorkWithScenes } from "./support/work";
 import { aNewProject } from "./support/shell";
 import {
-  aBookInTheWritingView,
+  aWorkInTheWritingView,
   cataloguedOpening,
   flow,
   heading,
@@ -14,7 +14,7 @@ import {
   scene,
   shown,
   statusNote,
-  theBookIsIn,
+  theWorkIsIn,
 } from "./support/writing";
 
 const writingSettings = (page: Page) =>
@@ -27,8 +27,8 @@ const checkedForSpelling = (page: Page) =>
 
 async function aSceneBeingWrittenIn(page: Page, named: string, language: string | null) {
   await aNewProject(page, named);
-  const [only] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
-  await theBookIsIn(page, language);
+  const [only] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
+  await theWorkIsIn(page, language);
   await openTheWritingView(page);
   await scene(page, only).click();
 
@@ -62,8 +62,8 @@ const howTheTextSits = (page: Page, id: string) =>
 test("scenes are checked for spelling by default, headings never", async ({
   page,
 }) => {
-  // given: a book of two scenes open in the writing view
-  await aBookInTheWritingView(page, "Spelling", { "Part One": 2 });
+  // given: a work of two scenes open in the writing view
+  await aWorkInTheWritingView(page, "Spelling", { "Part One": 2 });
   await expect(flow(page).locator(".scene .ProseMirror")).toHaveCount(2);
 
   // then: the scenes are checked for spelling
@@ -83,8 +83,8 @@ test("scenes are checked for spelling by default, headings never", async ({
 test("spelling switched off in the writing settings stays off for every scene, across a reload", async ({
   page,
 }) => {
-  // given: a book of two scenes open in the writing view
-  await aBookInTheWritingView(page, "SpellingOff", { "Part One": 2 });
+  // given: a work of two scenes open in the writing view
+  await aWorkInTheWritingView(page, "SpellingOff", { "Part One": 2 });
   await expect(flow(page).locator(".scene .ProseMirror")).toHaveCount(2);
 
   // when: spelling is switched off in the writing settings
@@ -128,32 +128,32 @@ test("spelling switched off in the writing settings stays off for every scene, a
   ).toEqual([false, true, true]);
 });
 
-test("the book is marked with its language, so the browser checks it in that language", async ({
+test("the work is marked with its language, so the browser checks it in that language", async ({
   page,
 }) => {
-  // given: a book in german
+  // given: a work in german
   await aNewProject(page, "Sprache");
-  await aBookWithScenes(page, { "Part One": 1 });
-  await theBookIsIn(page, "de");
+  await aWorkWithScenes(page, { "Part One": 1 });
+  await theWorkIsIn(page, "de");
 
   // when: the writing view is opened
   await openTheWritingView(page);
 
-  // then: the book is marked as german
+  // then: the work is marked as german
   await expect(flow(page)).toHaveAttribute("lang", "de");
 });
 
-test("a book without a language leaves the page's own", async ({ page }) => {
-  // given: a book without a language
+test("a work without a language leaves the page's own", async ({ page }) => {
+  // given: a work without a language
   await aNewProject(page, "NoLanguage");
-  await aBookWithScenes(page, { "Part One": 1 });
-  await theBookIsIn(page, null);
+  await aWorkWithScenes(page, { "Part One": 1 });
+  await theWorkIsIn(page, null);
 
   // when: the writing view is opened
   await openTheWritingView(page);
   await expect(flow(page).locator(".scene .ProseMirror")).toHaveCount(1);
 
-  // then: the book is marked with no language of its own
+  // then: the work is marked with no language of its own
   await expect(flow(page)).not.toHaveAttribute("lang", /.+/);
 });
 
@@ -162,7 +162,7 @@ test("Ctrl+I and Ctrl+B set a word in italics and in bold, and take it off again
 }) => {
   // given: the first word of a scene's text selected
   await aNewProject(page, "Emphasis");
-  const [only] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [only] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await openTheWritingView(page);
   await scene(page, only).click();
   await page.keyboard.type("She never returned.");
@@ -200,7 +200,7 @@ test("italics begun by Ctrl+I go on as typed, and are kept", async ({
 }) => {
   // given: a scene with a word typed in italics begun and ended by Ctrl+I, saved
   await aNewProject(page, "EmphasisKept");
-  const [only] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [only] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await openTheWritingView(page);
   await scene(page, only).click();
   await page.keyboard.type("A ship called ");
@@ -222,7 +222,7 @@ test("italics begun by Ctrl+I go on as typed, and are kept", async ({
 test("a typed \" begins what is said and another ends it, drawn in the work's marks", async ({
   page,
 }) => {
-  // given: a scene of a book in german being written in
+  // given: a scene of a work in german being written in
   const only = await aSceneBeingWrittenIn(page, "QuotingDe", "de");
 
   // when: something said is typed between plain quotation marks
@@ -239,7 +239,7 @@ test("a typed \" begins what is said and another ends it, drawn in the work's ma
 test('the opening mark is there as soon as " is typed, the closing one once it is typed again', async ({
   page,
 }) => {
-  // given: a scene of a book in german being written in
+  // given: a scene of a work in german being written in
   const only = await aSceneBeingWrittenIn(page, "QuotingBegun", "de");
 
   // when: a quotation mark is typed
@@ -257,8 +257,8 @@ test('the opening mark is there as soon as " is typed, the closing one once it i
   await expect.poll(() => shown(page, only)).toBe("Sie sagte: »Ja.«");
 });
 
-test("a book with no language quotes as English does", async ({ page }) => {
-  // given: a scene of a book without a language being written in
+test("a work with no language quotes as English does", async ({ page }) => {
+  // given: a scene of a work without a language being written in
   const only = await aSceneBeingWrittenIn(page, "QuotingNone", null);
 
   // when: something said is typed between plain quotation marks
@@ -269,7 +269,7 @@ test("a book with no language quotes as English does", async ({ page }) => {
 });
 
 test("French marks are set with narrow spaces inside", async ({ page }) => {
-  // given: a scene of a book in french being written in
+  // given: a scene of a work in french being written in
   const only = await aSceneBeingWrittenIn(page, "QuotingFr", "fr");
 
   // when: something said is typed between plain quotation marks
@@ -280,7 +280,7 @@ test("French marks are set with narrow spaces inside", async ({ page }) => {
 });
 
 test("a typed ' becomes an apostrophe", async ({ page }) => {
-  // given: a scene of a book in german being written in
+  // given: a scene of a work in german being written in
   const only = await aSceneBeingWrittenIn(page, "Apostrophe", "de");
 
   // when: plain apostrophes are typed
@@ -293,7 +293,7 @@ test("a typed ' becomes an apostrophe", async ({ page }) => {
 test("a quotation style chosen while writing redraws what is already said", async ({
   page,
 }) => {
-  // given: something said in a scene of a book in german
+  // given: something said in a scene of a work in german
   const only = await aSceneBeingWrittenIn(page, "QuotingChanged", "de");
   await page.keyboard.type('"Eins" ');
   await expect.poll(() => shown(page, only)).toBe("»Eins« ");
@@ -323,7 +323,7 @@ test("a quotation style chosen while writing redraws what is already said", asyn
 test("a mark is a letter the cursor steps over like any other", async ({
   page,
 }) => {
-  // given: something said in a scene of a book in german
+  // given: something said in a scene of a work in german
   const only = await aSceneBeingWrittenIn(page, "QuotingStepped", "de");
   await page.keyboard.type('"Komm her"');
 
@@ -342,7 +342,7 @@ test("a mark is a letter the cursor steps over like any other", async ({
 test("a style chosen while writing is not taken back by undoing what was typed", async ({
   page,
 }) => {
-  // given: something said in a scene of a book in german, and more typed after a pause
+  // given: something said in a scene of a work in german, and more typed after a pause
   const only = await aSceneBeingWrittenIn(page, "QuotingUndone", "de");
   await page.keyboard.type('"Eins" ');
   await page.waitForTimeout(700);
@@ -373,7 +373,7 @@ test("a style chosen while writing is not taken back by undoing what was typed",
 test("what is said stays one pair of marks with emphasis inside it", async ({
   page,
 }) => {
-  // given: a scene of a book in german being written in
+  // given: a scene of a work in german being written in
   const only = await aSceneBeingWrittenIn(page, "QuotingEmphasis", "de");
 
   // when: something said is typed with a word in italics inside it
@@ -392,7 +392,7 @@ test("what is said stays one pair of marks with emphasis inside it", async ({
 test('selected text becomes what is said when " is typed over it', async ({
   page,
 }) => {
-  // given: some text selected in a scene of a book in german
+  // given: some text selected in a scene of a work in german
   const only = await aSceneBeingWrittenIn(page, "QuotingSelected", "de");
   await page.keyboard.type("Sie sagte Ja.");
   await page.keyboard.press("End");
@@ -407,15 +407,15 @@ test('selected text becomes what is said when " is typed over it', async ({
   await expect.poll(() => shown(page, only)).toBe("Sie sagte »Ja.«");
 });
 
-test("copied, what is said comes with the book's marks", async ({
+test("copied, what is said comes with the work's marks", async ({
   page,
   context,
 }) => {
-  // given: something said in a scene of a book in german
+  // given: something said in a scene of a work in german
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const only = await aSceneBeingWrittenIn(page, "QuotingCopied", "de");
   await page.keyboard.type('"Komm her," sagte sie.');
-  // and: the whole book chosen
+  // and: the whole work chosen
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.press("ControlOrMeta+A");
   await expect(flow(page).locator(".scene-slot.chosen")).toHaveCount(1);
@@ -423,7 +423,7 @@ test("copied, what is said comes with the book's marks", async ({
   // when: it is copied
   await page.keyboard.press("ControlOrMeta+C");
 
-  // then: what is said comes with the book's marks
+  // then: what is said comes with the work's marks
   await expect
     .poll(async () =>
       (await page.evaluate(() => navigator.clipboard.readText())).replace(
@@ -434,11 +434,11 @@ test("copied, what is said comes with the book's marks", async ({
     .toBe("Part One\n\n»Komm her,« sagte sie.");
 });
 
-test("copied from within a scene, what is said comes with the book's marks", async ({
+test("copied from within a scene, what is said comes with the work's marks", async ({
   page,
   context,
 }) => {
-  // given: something said in a scene of a book in german, selected
+  // given: something said in a scene of a work in german, selected
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await aSceneBeingWrittenIn(page, "QuotingCopiedWithin", "de");
   await page.keyboard.type('"Komm her," sagte sie.');
@@ -447,7 +447,7 @@ test("copied from within a scene, what is said comes with the book's marks", asy
   // when: it is copied
   await page.keyboard.press("ControlOrMeta+C");
 
-  // then: it comes with the book's marks as plain text
+  // then: it comes with the work's marks as plain text
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("»Komm her,« sagte sie.");
@@ -469,7 +469,7 @@ test("what is said, pasted back in, stays what is said with one pair of marks", 
   page,
   context,
 }) => {
-  // given: something said in a scene of a book in german, copied
+  // given: something said in a scene of a work in german, copied
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const only = await aSceneBeingWrittenIn(page, "QuotingPastedBack", "de");
   await page.keyboard.type('"Komm her," sagte sie.');
@@ -496,7 +496,7 @@ test("what is said, pasted back in, stays what is said with one pair of marks", 
 test("Ctrl+Shift+2 begins a line of dialogue and ends it again", async ({
   page,
 }) => {
-  // given: a scene of a book in german being written in
+  // given: a scene of a work in german being written in
   const only = await aSceneBeingWrittenIn(page, "DialogueKey", "de");
 
   // when: Ctrl+Shift+2 begins and ends a line of dialogue
@@ -514,7 +514,7 @@ test("Ctrl+Shift+2 begins a line of dialogue and ends it again", async ({
 test("Ctrl+Shift+2 makes selected text dialogue, and plain again", async ({
   page,
 }) => {
-  // given: some text selected in a scene of a book in german
+  // given: some text selected in a scene of a work in german
   const only = await aSceneBeingWrittenIn(page, "DialogueKeySelected", "de");
   await page.keyboard.type("Sie sagte Ja.");
   await page.keyboard.press("End");
@@ -539,7 +539,7 @@ test("Ctrl+Shift+2 makes selected text dialogue, and plain again", async ({
 test("the text sits ragged right by default, its paragraphs ending without a lone word", async ({
   page,
 }) => {
-  // given: a scene of a book in german being written in
+  // given: a scene of a work in german being written in
   const only = await aSceneBeingWrittenIn(page, "RaggedRight", "de");
 
   // when: a long paragraph is written
@@ -559,7 +559,7 @@ test("the text sits ragged right by default, its paragraphs ending without a lon
 test("justified text in the writing settings sets lines flush and hyphenated, across a reload", async ({
   page,
 }) => {
-  // given: a long paragraph in a scene of a book in german
+  // given: a long paragraph in a scene of a work in german
   const only = await aSceneBeingWrittenIn(page, "Justified", "de");
   await page.keyboard.insertText(LONG_PARAGRAPH);
 
@@ -611,7 +611,7 @@ test("justified text in the writing settings sets lines flush and hyphenated, ac
 test("what is said and set in italics opens a scene's catalogued name with its marks and without tags", async ({
   page,
 }) => {
-  // given: a scene of a book in german being written in
+  // given: a scene of a work in german being written in
   const only = await aSceneBeingWrittenIn(page, "PlainOpening", "de");
 
   // when: it begins with something said and a word in italics

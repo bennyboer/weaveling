@@ -1,6 +1,6 @@
 # quotation
 
-A book's quotation style. This library holds:
+A work's quotation style. This library holds:
 
 - the five styles, by name,
 - the style a language uses by default, when no style was chosen,

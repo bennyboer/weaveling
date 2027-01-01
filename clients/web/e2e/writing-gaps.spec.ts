@@ -1,8 +1,8 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookShaped, aBookWithScenes } from "./support/book";
+import { aWorkShaped, aWorkWithScenes } from "./support/work";
 import { aLooseScene, aNewProject, API } from "./support/shell";
-import { aBookInTheWritingView, addHere, bringingBack, flow, gapBelow, heading, menuItem, newScene, offered, openTheWritingView, projectsOutline, savedTitles, scene, sceneActions, sectionActions, theBook, titled } from "./support/writing";
+import { aWorkInTheWritingView, addHere, bringingBack, flow, gapBelow, heading, menuItem, newScene, offered, openTheWritingView, projectsOutline, savedTitles, scene, sceneActions, sectionActions, theWork, titled } from "./support/writing";
 
 const gapAtStartOf = (page: Page, named: string) =>
   flow(page)
@@ -10,8 +10,8 @@ const gapAtStartOf = (page: Page, named: string) =>
     .filter({ has: page.getByRole("heading", { name: named }) })
     .locator(".insertion:not(.below-a-scene)");
 
-async function aBookWithLooseScenes(page: Page, titles: string[]) {
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+async function aWorkWithLooseScenes(page: Page, titles: string[]) {
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const loose: Record<string, string> = {};
 
   for (const title of titles) {
@@ -22,9 +22,9 @@ async function aBookWithLooseScenes(page: Page, titles: string[]) {
   return { placed: scenes["Part One"][0], loose };
 }
 
-const bookStart = (page: Page) => flow(page).locator(".insertion.book-start");
+const workStart = (page: Page) => flow(page).locator(".insertion.work-start");
 
-const bookEnd = (page: Page) => flow(page).locator(".insertion.book-end");
+const workEnd = (page: Page) => flow(page).locator(".insertion.work-end");
 
 async function namingTheNewSection(page: Page, title: string) {
   await expect(page.locator(":focus")).toHaveAttribute("role", "heading");
@@ -38,9 +38,9 @@ const headingAt = (page: Page, named: string, level: number) =>
 test("a scene taken out of the work can be brought back below another", async ({
   page,
 }) => {
-  // given: a book of two named scenes open in the writing view
+  // given: a work of two named scenes open in the writing view
   await aNewProject(page, "BringBack");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await titled(page, first, "The arrival");
   await titled(page, second, "The storm");
@@ -54,10 +54,10 @@ test("a scene taken out of the work can be brought back below another", async ({
   // when: bringing a scene back is chosen below the second
   await addHere(gapBelow(page, second)).click();
   await menuItem(page, "Bring back a scene…").click();
-  // then: only the scene outside the book is offered
+  // then: only the scene outside the work is offered
   await expect(
     bringingBack(page).locator("button:not(.dialog-close)"),
-    "only scenes outside the book are offered",
+    "only scenes outside the work are offered",
   ).toHaveText(["The arrival", "Cancel"]);
   // when: it is chosen
   await bringingBack(page).getByRole("button", { name: "The arrival" }).click();
@@ -65,15 +65,15 @@ test("a scene taken out of the work can be brought back below another", async ({
   // then: it is back in the work below the second
   await expect(bringingBack(page)).toHaveCount(0);
   await expect(scene(page, first)).toBeVisible();
-  expect(await theBook(page)).toEqual([["Part One", [second, first]]]);
+  expect(await theWork(page)).toEqual([["Part One", [second, first]]]);
 });
 
 test("a heading's + brings a scene back to the start of its section", async ({
   page,
 }) => {
-  // given: a book of one scene and a named scene outside it, in the writing view
+  // given: a work of one scene and a named scene outside it, in the writing view
   await aNewProject(page, "BringBackFirst");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const [placed] = scenes["Part One"];
   const loose = await aLooseScene(page);
   await titled(page, loose, "The prologue");
@@ -88,14 +88,14 @@ test("a heading's + brings a scene back to the start of its section", async ({
 
   // then: it is back in the work before the other
   await expect(scene(page, loose)).toBeVisible();
-  expect(await theBook(page)).toEqual([["Part One", [loose, placed]]]);
+  expect(await theWork(page)).toEqual([["Part One", [loose, placed]]]);
 });
 
 test("with every scene in the work there is nothing to bring back", async ({
   page,
 }) => {
   // given: every scene in the work
-  const scenes = await aBookInTheWritingView(page, "NothingBack", { "Part One": 1 });
+  const scenes = await aWorkInTheWritingView(page, "NothingBack", { "Part One": 1 });
 
   // when: bringing a scene back is chosen
   await addHere(gapBelow(page, scenes["Part One"][0])).click();
@@ -114,9 +114,9 @@ test("with every scene in the work there is nothing to bring back", async ({
 test("a gap's + shows only when the pointer comes near the gap", async ({
   page,
 }) => {
-  // given: a book of two scenes open in the writing view
+  // given: a work of two scenes open in the writing view
   await aNewProject(page, "NearTheGap");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await openTheWritingView(page);
   const plus = addHere(gapBelow(page, first)).locator(".plus");
@@ -136,9 +136,9 @@ test("a gap's + shows only when the pointer comes near the gap", async ({
 test("the gap between two scenes leaves the writing clickable", async ({
   page,
 }) => {
-  // given: a book of two scenes open in the writing view
+  // given: a work of two scenes open in the writing view
   await aNewProject(page, "ClickThrough");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await openTheWritingView(page);
 
@@ -156,9 +156,9 @@ test("the gap between two scenes leaves the writing clickable", async ({
 test("the scenes to bring back can be narrowed by what they are called", async ({
   page,
 }) => {
-  // given: a book of one scene and three named scenes outside it, in the writing view
+  // given: a work of one scene and three named scenes outside it, in the writing view
   await aNewProject(page, "FindScene");
-  const { placed } = await aBookWithLooseScenes(page, [
+  const { placed } = await aWorkWithLooseScenes(page, [
     "The storm",
     "A letter",
     "The stranger",
@@ -192,9 +192,9 @@ test("the scenes to bring back can be narrowed by what they are called", async (
 test("Enter in the search brings back the first scene that matches", async ({
   page,
 }) => {
-  // given: a book of one scene and two named scenes outside it, in the writing view
+  // given: a work of one scene and two named scenes outside it, in the writing view
   await aNewProject(page, "EnterBack");
-  const { placed, loose } = await aBookWithLooseScenes(page, [
+  const { placed, loose } = await aWorkWithLooseScenes(page, [
     "The storm",
     "A letter",
   ]);
@@ -213,7 +213,7 @@ test("Enter in the search brings back the first scene that matches", async ({
   // then: the scene that matches is brought back after the other
   await expect(bringingBack(page)).toHaveCount(0);
   await expect(scene(page, loose["A letter"])).toBeVisible();
-  expect(await theBook(page)).toEqual([
+  expect(await theWork(page)).toEqual([
     ["Part One", [placed, loose["A letter"]]],
   ]);
 });
@@ -221,9 +221,9 @@ test("Enter in the search brings back the first scene that matches", async ({
 test("New scene in the gap between two scenes begins one right there", async ({
   page,
 }) => {
-  // given: a book of two scenes open in the writing view
+  // given: a work of two scenes open in the writing view
   await aNewProject(page, "NewBetween");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await openTheWritingView(page);
 
@@ -234,9 +234,9 @@ test("New scene in the gap between two scenes begins one right there", async ({
   await page.keyboard.type("Mitten drin.");
 
   // then: it is made between them
-  await expect.poll(async () => (await theBook(page))[0][1].length).toBe(3);
-  const made = (await theBook(page))[0][1][1];
-  expect((await theBook(page))[0][1]).toEqual([first, made, second]);
+  await expect.poll(async () => (await theWork(page))[0][1].length).toBe(3);
+  const made = (await theWork(page))[0][1][1];
+  expect((await theWork(page))[0][1]).toEqual([first, made, second]);
   // and: holds what was written
   await expect(scene(page, made)).toHaveText("Mitten drin.");
 });
@@ -244,9 +244,9 @@ test("New scene in the gap between two scenes begins one right there", async ({
 test("New scene at a section's start begins one before its first scene", async ({
   page,
 }) => {
-  // given: a book of one scene open in the writing view
+  // given: a work of one scene open in the writing view
   await aNewProject(page, "NewFirst");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const [placed] = scenes["Part One"];
   await openTheWritingView(page);
 
@@ -257,8 +257,8 @@ test("New scene at a section's start begins one before its first scene", async (
   await page.keyboard.type("Ganz vorne.");
 
   // then: it is made before the other
-  await expect.poll(async () => (await theBook(page))[0][1].length).toBe(2);
-  const [made, after] = (await theBook(page))[0][1];
+  await expect.poll(async () => (await theWork(page))[0][1].length).toBe(2);
+  const [made, after] = (await theWork(page))[0][1];
   expect(after).toBe(placed);
   // and: holds what was written
   await expect(scene(page, made)).toHaveText("Ganz vorne.");
@@ -269,7 +269,7 @@ test("New scene in an empty section writes into its opening line", async ({
 }) => {
   // given: an empty section open in the writing view
   await aNewProject(page, "NewEmpty");
-  await aBookShaped(page, [{ title: "Part One" }]);
+  await aWorkShaped(page, [{ title: "Part One" }]);
   await openTheWritingView(page);
 
   // when: a new scene is begun in it
@@ -282,9 +282,9 @@ test("New scene in an empty section writes into its opening line", async ({
 });
 
 test("a new scene left empty goes away and makes nothing", async ({ page }) => {
-  // given: a book of two scenes open in the writing view
+  // given: a work of two scenes open in the writing view
   await aNewProject(page, "NewLeftEmpty");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await openTheWritingView(page);
 
@@ -296,15 +296,15 @@ test("a new scene left empty goes away and makes nothing", async ({ page }) => {
 
   // then: it goes
   await expect(newScene(page)).toHaveCount(0);
-  // and: the book is as it was
-  expect(await theBook(page)).toEqual([["Part One", [first, second]]]);
+  // and: the work is as it was
+  expect(await theWork(page)).toEqual([["Part One", [first, second]]]);
 });
 
 test("New section after a section's last scene starts the next one at its level", async ({
   page,
 }) => {
   // given: two sections, the first with a scene, open in the writing view
-  const scenes = await aBookInTheWritingView(page, "NewSectionAfter", { "Part One": 1, "Part Two": 0 });
+  const scenes = await aWorkInTheWritingView(page, "NewSectionAfter", { "Part One": 1, "Part Two": 0 });
 
   // when: a new section is begun after the scene and named
   await addHere(gapBelow(page, scenes["Part One"][0])).click();
@@ -328,7 +328,7 @@ test("New section after the scenes of a section with subsections starts its firs
 }) => {
   // given: a section with a scene and a subsection, open in the writing view
   await aNewProject(page, "NewSubsection");
-  const { outline, ids } = await aBookShaped(page, [
+  const { outline, ids } = await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Chapter 1", under: "Part One" },
   ]);
@@ -359,9 +359,9 @@ test("New section after the scenes of a section with subsections starts its firs
 test("New section is offered only where nothing has to move", async ({
   page,
 }) => {
-  // given: a book of two scenes open in the writing view
+  // given: a work of two scenes open in the writing view
   await aNewProject(page, "OnlyAtTheEnd");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await openTheWritingView(page);
 
@@ -384,48 +384,48 @@ test("New section is offered only where nothing has to move", async ({
   await expect(menuItem(page, "New section")).toBeVisible();
 });
 
-test("an empty book offers no gap until its first section is named", async ({
+test("an empty work offers no gap until its first section is named", async ({
   page,
 }) => {
-  // given: an empty book open in the writing view
+  // given: an empty work open in the writing view
   await aNewProject(page, "EmptyNoGaps");
   await openTheWritingView(page);
 
   // expect: no gap to add anything in around its first heading
   await expect(flow(page).getByRole("heading")).toBeVisible();
-  await expect(bookStart(page)).toHaveCount(0);
-  await expect(bookEnd(page)).toHaveCount(0);
+  await expect(workStart(page)).toHaveCount(0);
+  await expect(workEnd(page)).toHaveCount(0);
 
   // when: its first section is named
   await flow(page).getByRole("heading").click();
   await page.keyboard.type("Part One");
   await expect.poll(() => savedTitles(page)).toEqual(["Part One"]);
 
-  // then: the book's edges offer to add a section
-  await expect(bookStart(page)).toHaveCount(1);
-  await expect(bookEnd(page)).toHaveCount(1);
+  // then: the work's edges offer to add a section
+  await expect(workStart(page)).toHaveCount(1);
+  await expect(workEnd(page)).toHaveCount(1);
 });
 
-test("before the first section, New section begins the book", async ({
+test("before the first section, New section begins the work", async ({
   page,
 }) => {
-  // given: a book of a section and its subsection, open in the writing view
+  // given: a work of a section and its subsection, open in the writing view
   await aNewProject(page, "NewFirstSection");
-  await aBookShaped(page, [
+  await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Chapter 1", under: "Part One" },
   ]);
   await openTheWritingView(page);
 
   // when: something is to be added before the first section
-  await addHere(bookStart(page)).click();
+  await addHere(workStart(page)).click();
   // then: no new scene is offered
   await expect(menuItem(page, "New scene")).toHaveCount(0);
   // when: a new section is begun there and named
   await menuItem(page, "New section").click();
   await namingTheNewSection(page, "Prologue");
 
-  // then: it begins the book
+  // then: it begins the work
   expect(await savedTitles(page)).toEqual([
     "Prologue",
     "Part One",
@@ -433,23 +433,23 @@ test("before the first section, New section begins the book", async ({
   ]);
 });
 
-test("after everything, New section ends the book at the top level", async ({
+test("after everything, New section ends the work at the top level", async ({
   page,
 }) => {
-  // given: a book of a section and its subsection, open in the writing view
+  // given: a work of a section and its subsection, open in the writing view
   await aNewProject(page, "NewLastSection");
-  await aBookShaped(page, [
+  await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Chapter 1", under: "Part One" },
   ]);
   await openTheWritingView(page);
 
   // when: a new section is begun after everything and named
-  await addHere(bookEnd(page)).click();
+  await addHere(workEnd(page)).click();
   await menuItem(page, "New section").click();
   await namingTheNewSection(page, "Epilogue");
 
-  // then: it ends the book
+  // then: it ends the work
   expect(await savedTitles(page)).toEqual([
     "Part One",
     "Chapter 1",
@@ -461,15 +461,15 @@ test("after everything, New section ends the book at the top level", async ({
   ).toBeVisible();
 });
 
-test("a book ending in a scene has one gap at its end, not two", async ({
+test("a work ending in a scene has one gap at its end, not two", async ({
   page,
 }) => {
-  // given: a book ending in a scene, open in the writing view
-  const scenes = await aBookInTheWritingView(page, "OneGapAtTheEnd", { "Part One": 1 });
+  // given: a work ending in a scene, open in the writing view
+  const scenes = await aWorkInTheWritingView(page, "OneGapAtTheEnd", { "Part One": 1 });
   await expect(scene(page, scenes["Part One"][0])).toBeVisible();
 
-  // then: there is no gap after the book's end
-  await expect(bookEnd(page)).toHaveCount(0);
+  // then: there is no gap after the work's end
+  await expect(workEnd(page)).toHaveCount(0);
   // when: something is to be added after the last scene
   await addHere(gapBelow(page, scenes["Part One"][0])).click();
   // then: a new section is offered
@@ -481,12 +481,12 @@ test("a book ending in a scene has one gap at its end, not two", async ({
   ).toHaveCount(0);
 });
 
-test("the last gap of a book ending in a nested section can still end the book at the top level", async ({
+test("the last gap of a work ending in a nested section can still end the work at the top level", async ({
   page,
 }) => {
-  // given: a book ending in a scene of a subsection, open in the writing view
+  // given: a work ending in a scene of a subsection, open in the writing view
   await aNewProject(page, "NestedEnd");
-  const { outline, ids } = await aBookShaped(page, [
+  const { outline, ids } = await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Chapter 1", under: "Part One" },
   ]);
@@ -500,14 +500,14 @@ test("the last gap of a book ending in a nested section can still end the book a
   });
   await openTheWritingView(page);
   await expect(scene(page, placed)).toBeVisible();
-  await expect(bookEnd(page)).toHaveCount(0);
+  await expect(workEnd(page)).toHaveCount(0);
 
   // when: a new top-level section is begun after the scene and named
   await addHere(gapBelow(page, placed)).click();
   await menuItem(page, "New top-level section").click();
   await namingTheNewSection(page, "Epilogue");
 
-  // then: it ends the book
+  // then: it ends the work
   expect(await savedTitles(page)).toEqual([
     "Part One",
     "Chapter 1",
@@ -522,7 +522,7 @@ test("Tab in a heading nests its section under the one before, and the cursor st
 }) => {
   // given: two sections open in the writing view
   await aNewProject(page, "TabNests");
-  await aBookShaped(page, [
+  await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
   ]);
@@ -557,7 +557,7 @@ test("Shift+Tab in a heading lifts its section out a level", async ({
 }) => {
   // given: a section and its subsection, open in the writing view
   await aNewProject(page, "ShiftTabLifts");
-  await aBookShaped(page, [
+  await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Chapter 1", under: "Part One" },
   ]);
@@ -578,7 +578,7 @@ test("a heading's title being typed survives the heading being nested", async ({
 }) => {
   // given: two sections open in the writing view
   await aNewProject(page, "TypedThenTab");
-  await aBookShaped(page, [
+  await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
   ]);
@@ -603,7 +603,7 @@ test("a section's menu nests and lifts it, offering only what is possible", asyn
 }) => {
   // given: two sections open in the writing view
   await aNewProject(page, "MenuNests");
-  await aBookShaped(page, [
+  await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
   ]);
@@ -642,7 +642,7 @@ test("nesting and lifting in a section's menu show their keys, faded beside them
 }) => {
   // given: two sections open in the writing view
   await aNewProject(page, "MenuShowsKeys");
-  await aBookShaped(page, [
+  await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
   ]);

@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from "./support/test";
 
-import { aBookWithScenes } from "./support/book";
+import { aWorkWithScenes } from "./support/work";
 import { API, aNewProject } from "./support/shell";
 import { withAccounts } from "./support/signed-in";
 import { openTheWritingView, projectOf, scene, wordCount } from "./support/writing";
@@ -31,10 +31,10 @@ async function anImageIn(page: Page, project: string): Promise<string> {
   return (await uploaded.json()).id;
 }
 
-/// Opens a new book with one scene in the writing view, and puts the cursor into the scene.
+/// Opens a new work with one scene in the writing view, and puts the cursor into the scene.
 async function aSceneToWriteIn(page: Page, named: string): Promise<string> {
   await aNewProject(page, named);
-  const [only] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [only] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await openTheWritingView(page);
   await scene(page, only).click();
 

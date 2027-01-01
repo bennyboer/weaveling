@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookWithScenes } from "./support/book";
+import { aWorkWithScenes } from "./support/work";
 import { aNewProject } from "./support/shell";
 import { flow, openTheWritingView, scene, statusNote } from "./support/writing";
 
@@ -21,7 +21,7 @@ async function aSceneToWriteIn(page: Page, named: string) {
   await page.setViewportSize({ width: 1280, height: 600 });
   await aNewProject(page, named);
   const [only] = (
-    await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 })
+    await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 })
   )["Part One"];
   await openTheWritingView(page);
 
@@ -144,16 +144,16 @@ test("a heading further down comes to the middle once the button is let go, not 
       },
       {
         message:
-          "even the first line can reach the middle, with room above the book",
+          "even the first line can reach the middle, with room above the work",
       },
     )
     .toBeLessThanOrEqual(20);
 });
 
-test("at the top of the book the first heading already sits in the middle, the masthead in view", async ({
+test("at the top of the work the first heading already sits in the middle, the masthead in view", async ({
   page,
 }) => {
-  // given: typewriter scrolling on, at the top of the book
+  // given: typewriter scrolling on, at the top of the work
   await aSceneToWriteIn(page, "TypewriterTop");
   await page.setViewportSize({ width: 1280, height: 900 });
   await typewriterScrolling(page, true);
@@ -201,11 +201,11 @@ test("the first heading stays in the middle when the window changes size", async
   expect(Math.abs(line - middle)).toBeLessThanOrEqual(20);
 });
 
-test("turned off again, the room above the book goes", async ({ page }) => {
+test("turned off again, the room above the work goes", async ({ page }) => {
   // given: a scene to write in, the first heading's usual place known
   await aSceneToWriteIn(page, "TypewriterTurnedOff");
   const usual = await firstHeadingFromTheTop(page);
-  // and: typewriter scrolling on, with room above the book
+  // and: typewriter scrolling on, with room above the work
   await typewriterScrolling(page, true);
   await expect
     .poll(() => firstHeadingFromTheTop(page))
@@ -214,6 +214,6 @@ test("turned off again, the room above the book goes", async ({ page }) => {
   // when: it is switched off
   await typewriterScrolling(page, false);
 
-  // then: the room above the book goes
+  // then: the room above the work goes
   await expect.poll(() => firstHeadingFromTheTop(page)).toBeCloseTo(usual, 0);
 });

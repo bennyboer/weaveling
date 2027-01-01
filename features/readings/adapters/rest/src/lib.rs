@@ -45,28 +45,28 @@ impl Gate for ReadersGate {
     }
 }
 
-/// The changes to one project's live book.
+/// The changes to one project's live work.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct BookChanges(#[serde(with = "live::as_text")] pub ProjectLink);
+pub struct WorkChanges(#[serde(with = "live::as_text")] pub ProjectLink);
 
-impl Display for BookChanges {
+impl Display for WorkChanges {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         Display::fmt(&self.0, f)
     }
 }
 
-fn book_changes_of(about: &About) -> Option<BookChanges> {
+fn work_changes_of(about: &About) -> Option<WorkChanges> {
     about
         .get("project")
-        .map(|project| BookChanges(ProjectLink::from(project.as_str())))
+        .map(|project| WorkChanges(ProjectLink::from(project.as_str())))
 }
 
-/// Whoever may read a project follows its live book under `readings`, about `{ project }`.
-pub fn topic(readings: ReadingsCore, broadcaster: Broadcaster<BookChanges>) -> Arc<dyn Topic> {
+/// Whoever may read a project follows its live work under `readings`, about `{ project }`.
+pub fn topic(readings: ReadingsCore, broadcaster: Broadcaster<WorkChanges>) -> Arc<dyn Topic> {
     Arc::new(GatedTopic::new(
         "readings",
         broadcaster,
-        book_changes_of,
+        work_changes_of,
         Arc::new(ReadersGate(readings)),
     ))
 }
@@ -76,7 +76,7 @@ pub fn router(readings: ReadingsCore) -> Routes {
     Routes::new()
         .route(
             "/readings/live",
-            routing::get(live_book),
+            routing::get(live_work),
             RouteOptions {
                 admitted: &[SignedIn],
                 limit: TimeLimit::default(),
@@ -138,17 +138,17 @@ struct InProject {
     project: String,
 }
 
-async fn live_book(
+async fn live_work(
     State(readings): State<ReadingsCore>,
     Extension(agent): Extension<Agent>,
     Query(asked): Query<InProject>,
 ) -> Result<Json<ContentsDTO>, Problem> {
-    let book = readings
-        .live_book(&asked.project, &agent)
+    let work = readings
+        .live_work(&asked.project, &agent)
         .await
         .map_err(problem_of)?;
 
-    Ok(Json(transformer::to_dto(&book)))
+    Ok(Json(transformer::to_dto(&work)))
 }
 
 async fn live_outline(
@@ -208,7 +208,7 @@ async fn make_copy(
     Json(asked): Json<MakeReadingCopyRequest>,
 ) -> Result<(StatusCode, Json<ListedReadingCopyDTO>), Problem> {
     let shared = match asked.shared {
-        SharedDTO::Book => Shared::Book,
+        SharedDTO::Work => Shared::Work,
         SharedDTO::Sections { first, last } => Shared::Sections {
             first: SectionLink::from(first),
             last: SectionLink::from(last),

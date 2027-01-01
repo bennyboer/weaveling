@@ -6,7 +6,7 @@ use leptos::{IntoView, ev, html, view};
 use time::OffsetDateTime;
 
 use crate::feedback::model::{Feedback, FeedbackKind, ReadingCopyPlace};
-use crate::readings::model::Book;
+use crate::readings::model::Work;
 use crate::shared::browser::moment;
 use crate::shared::components::dialog;
 use crate::shared::components::icons;
@@ -313,7 +313,7 @@ pub(crate) fn who_wrote(byline: Byline) -> impl IntoView + use<> {
     ))
 }
 
-pub(crate) fn what_about(place: &ReadingCopyPlace, book: RwSignal<Option<Book>>) -> AnyView {
+pub(crate) fn what_about(place: &ReadingCopyPlace, work: RwSignal<Option<Work>>) -> AnyView {
     match place {
         ReadingCopyPlace::Passage { quote, .. } => {
             let whole = quote.clone();
@@ -332,7 +332,7 @@ pub(crate) fn what_about(place: &ReadingCopyPlace, book: RwSignal<Option<Book>>)
         ReadingCopyPlace::Section(section) => {
             let section = section.clone();
             let title = move || {
-                book.with(|held| {
+                work.with(|held| {
                     held.iter()
                         .flat_map(|held| &held.sections)
                         .find(|outlined| outlined.section == section)
@@ -351,7 +351,7 @@ pub(crate) fn what_about(place: &ReadingCopyPlace, book: RwSignal<Option<Book>>)
         ReadingCopyPlace::Scene(scene) => {
             let scene = scene.clone();
             let title = move || {
-                book.with(|held| {
+                work.with(|held| {
                     held.iter()
                         .flat_map(|held| &held.sections)
                         .find(|outlined| outlined.scenes.contains(&scene))

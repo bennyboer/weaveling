@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { API, aSceneMade, scenesCatalogued } from "./shell";
 
-export async function aBookShaped(
+export async function aWorkShaped(
   page: Page,
   sections: { title: string; under?: string; after?: string }[],
 ) {
@@ -44,12 +44,12 @@ export async function aBookShaped(
   return { outline, ids };
 }
 
-export async function aBookWithScenes(
+export async function aWorkWithScenes(
   page: Page,
   sections: Record<string, number>,
 ) {
   const titles = Object.keys(sections);
-  const { outline, ids } = await aBookShaped(
+  const { outline, ids } = await aWorkShaped(
     page,
     titles.map((title, nth) => ({ title, after: titles[nth - 1] })),
   );

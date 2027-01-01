@@ -50,7 +50,7 @@ async fn a_copy_by_ada() -> (Wired, TestServer) {
         .json(&json!({
             "project": "project_loom",
             "name": "Ada's copy",
-            "shared": { "kind": "book" },
+            "shared": { "kind": "work" },
             "open_until": null,
             "deleted_on": null,
         }))

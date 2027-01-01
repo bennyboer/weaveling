@@ -1,6 +1,6 @@
 # projects
 
-A project is the book an author is working on — the thing everything else hangs off.
+A project is the work an author is working on — the thing everything else hangs off.
 
 It holds almost nothing: a name, when it began, and when it was last touched. What it is *for* is identity and deletion. Every idea, board, outline and scene names a project, and deleting one has to leave nothing behind.
 

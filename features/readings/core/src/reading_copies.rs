@@ -3,10 +3,10 @@ use time::OffsetDateTime;
 
 use crate::link::{ProjectLink, ReadingCopyLink, SceneLink, SectionLink};
 
-/// What a reading copy holds of the book.
+/// What a reading copy holds of the work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Extent {
-    Book,
+    Work,
     Sections(u32),
     Scenes(u32),
 }
@@ -14,7 +14,7 @@ pub enum Extent {
 /// What of the work a reading copy is asked to hold.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Shared {
-    Book,
+    Work,
     Sections {
         first: SectionLink,
         last: SectionLink,

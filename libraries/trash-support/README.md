@@ -2,7 +2,7 @@
 
 What a feature heard lies in another feature's trash, so it can leave those things out of what it shows.
 
-Ideas and scenes go into their feature's trash for a while before they are deleted for good. Features that show them, such as statistics, appearances and readings, hear `scene.trashed` and `scene.restored` and keep the thing itself, but leave it out while it lies in the trash. Before this library, each of them kept the same bookkeeping in a table of its own.
+Ideas and scenes go into their feature's trash for a while before they are deleted for good. Features that show them, such as statistics, appearances and readings, hear `scene.trashed` and `scene.restored` and keep the thing itself, but leave it out while it lies in the trash. Before this library, each of them kept the same workkeeping in a table of its own.
 
 **One table for every kind.** Each feature that uses it creates the table `known_trash (kind, id, in_the_trash, version)` in its own database, beside its `tombstones` table. The kind is the kind of thing, such as `scene`, with the same name its tombstone has.
 

@@ -1,7 +1,7 @@
 import { test, expect, type Page, type WebSocketRoute } from "./support/test";
 
 import { routingLive } from "./support/live";
-import { aBookInTheWritingView, holdingWhatIsWritten, saveState, scene } from "./support/writing";
+import { aWorkInTheWritingView, holdingWhatIsWritten, saveState, scene } from "./support/writing";
 
 const OWN = { build: "0a0a0a0a0a0a0a0a", builtAt: 1_000 };
 
@@ -130,7 +130,7 @@ test("Reload waits until what is written reached the server", async ({ page }) =
   await aPageOfItsOwnBuild(page);
   await greetedWith(page, "5f5f5f5f5f5f5f5f", 2_000);
   const sync = await holdingWhatIsWritten(page);
-  const scenes = await aBookInTheWritingView(page, "Reloading", { "Part One": 1 });
+  const scenes = await aWorkInTheWritingView(page, "Reloading", { "Part One": 1 });
   await expect(offer(page)).toBeVisible();
   await expect(saveState(page)).toHaveText("All saved");
   // and: what is written next held back from the server

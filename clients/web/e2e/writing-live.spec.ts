@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookShaped, aBookWithScenes } from "./support/book";
+import { aWorkShaped, aWorkWithScenes } from "./support/work";
 import { aNewProject, aSceneMade, API, sceneCatalogued } from "./support/shell";
 import {
   flow,
@@ -40,19 +40,19 @@ async function followingLive(page: Page, { routed = false } = {}) {
   return { reloads: () => opened, heard };
 }
 
-async function aBookFollowedLive(
+async function aWorkFollowedLive(
   page: Page,
   named: string,
   { routed = false } = {},
 ) {
   await aNewProject(page, named);
-  const book = await aBookShaped(page, [
+  const work = await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
   ]);
   const { reloads, heard } = await followingLive(page, { routed });
 
-  return { ...book, reloads, heard };
+  return { ...work, reloads, heard };
 }
 
 async function anotherAuthor(
@@ -65,28 +65,28 @@ async function anotherAuthor(
   expect(done.ok(), await done.text()).toBe(true);
 }
 
-test("a book followed live is not loaded again while nothing changes", async ({
+test("a work followed live is not loaded again while nothing changes", async ({
   page,
 }) => {
-  // given: a book followed live in the writing view
-  const { reloads } = await aBookFollowedLive(page, "LiveQuiet");
+  // given: a work followed live in the writing view
+  const { reloads } = await aWorkFollowedLive(page, "LiveQuiet");
   const settled = reloads();
 
   // when: a while passes without changes
   await page.waitForTimeout(1500);
 
-  // then: the book is not loaded again
+  // then: the work is not loaded again
   expect(
     reloads(),
-    "a live channel that keeps dropping must not reload the book over and over",
+    "a live channel that keeps dropping must not reload the work over and over",
   ).toBe(settled);
 });
 
 test("a section another author adds appears without a reload", async ({
   page,
 }) => {
-  // given: a book followed live in the writing view
-  const { outline, ids } = await aBookFollowedLive(page, "LiveAdded");
+  // given: a work followed live in the writing view
+  const { outline, ids } = await aWorkFollowedLive(page, "LiveAdded");
 
   // when: another author adds a section
   await anotherAuthor(page, "post", `/outlines/${outline}/sections`, {
@@ -115,8 +115,8 @@ test("a change already held is not loaded again", async ({ page }) => {
     },
   });
   const toPage = (told: string) => live.again(told);
-  // and: a book followed live in the writing view
-  const { outline, ids, reloads } = await aBookFollowedLive(page, "LiveHeld");
+  // and: a work followed live in the writing view
+  const { outline, ids, reloads } = await aWorkFollowedLive(page, "LiveHeld");
   // and: a section another author added, already shown
   await anotherAuthor(page, "post", `/outlines/${outline}/sections`, {
     title: "Part Three",
@@ -131,7 +131,7 @@ test("a change already held is not loaded again", async ({ page }) => {
   toPage(last!);
   await page.waitForTimeout(500);
 
-  // then: the book is not loaded again
+  // then: the work is not loaded again
   expect(
     reloads(),
     "the same change told twice is already held the second time",
@@ -141,8 +141,8 @@ test("a change already held is not loaded again", async ({ page }) => {
 test("a heading another author renames takes the new name", async ({
   page,
 }) => {
-  // given: a book followed live in the writing view
-  const { outline, ids } = await aBookFollowedLive(page, "LiveRenamed");
+  // given: a work followed live in the writing view
+  const { outline, ids } = await aWorkFollowedLive(page, "LiveRenamed");
 
   // when: another author renames a section
   await anotherAuthor(
@@ -158,8 +158,8 @@ test("a heading another author renames takes the new name", async ({
 });
 
 test("a section another author removes goes", async ({ page }) => {
-  // given: a book followed live in the writing view
-  const { outline, ids } = await aBookFollowedLive(page, "LiveRemoved");
+  // given: a work followed live in the writing view
+  const { outline, ids } = await aWorkFollowedLive(page, "LiveRemoved");
 
   // when: another author removes a section
   await anotherAuthor(
@@ -186,8 +186,8 @@ test("what changed while the connection was down shows once it is back", async (
       return true;
     },
   });
-  // and: a book followed through it
-  const { outline, ids } = await aBookFollowedLive(page, "LiveCaughtUp", {
+  // and: a work followed through it
+  const { outline, ids } = await aWorkFollowedLive(page, "LiveCaughtUp", {
     routed: true,
   });
 
@@ -222,9 +222,9 @@ test("a channel that keeps dropping just after opening is tried again less and l
       return false;
     },
   });
-  // and: a book open in the writing view
+  // and: a work open in the writing view
   await aNewProject(page, "LiveDropping");
-  await aBookShaped(page, [{ title: "Part One" }]);
+  await aWorkShaped(page, [{ title: "Part One" }]);
   await openTheWritingView(page);
   await expect.poll(() => connections).toBeGreaterThan(0);
   const first = connections;
@@ -243,7 +243,7 @@ const renamedMeanwhile = (page: Page) =>
   page.getByRole("dialog", { name: "Renamed in the meantime" });
 
 async function renamedWhileIAmInIt(page: Page, named: string) {
-  const { outline, ids, heard } = await aBookFollowedLive(page, named);
+  const { outline, ids, heard } = await aWorkFollowedLive(page, named);
   await heading(page, "Part One").click();
   const before = heard();
   await anotherAuthor(
@@ -334,7 +334,7 @@ test("a heading renamed in two goes, saved in between, never asks", async ({
   page,
 }) => {
   // given: a heading i renamed, saved
-  await aBookFollowedLive(page, "LiveTwoGoes");
+  await aWorkFollowedLive(page, "LiveTwoGoes");
   await heading(page, "Part One").click();
   await page.keyboard.press("End");
   await page.keyboard.type(", drafted");
@@ -435,7 +435,7 @@ test("a heading I am typing in keeps my words and my cursor when another author 
   page,
 }) => {
   // given: a heading i am typing in, followed live
-  const { outline, ids } = await aBookFollowedLive(page, "LiveNested");
+  const { outline, ids } = await aWorkFollowedLive(page, "LiveNested");
   await heading(page, "Part Two").click();
   await page.keyboard.press("End");
 
@@ -466,7 +466,7 @@ test("a scene I am writing in keeps my cursor when another author moves its sect
 }) => {
   // given: a scene i am writing in, followed live
   await aNewProject(page, "LiveMovedUnder");
-  const scenes = await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 });
   const [mine] = scenes["Part Two"];
   await followingLive(page);
   const { outline, ids } = await placedOnServer(page);
@@ -494,12 +494,12 @@ test("a scene I am writing in keeps my cursor when another author moves its sect
 const quietNote = (page: Page) =>
   page.getByRole("status").filter({ hasText: "rearranged the work" });
 
-test("a quiet note says when someone else rearranges the book around where I write", async ({
+test("a quiet note says when someone else rearranges the work around where I write", async ({
   page,
 }) => {
   // given: the cursor in a scene of the second section, followed live
   await aNewProject(page, "LiveNoted");
-  const scenes = await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 });
   await followingLive(page);
   const { outline, ids } = await placedOnServer(page);
   await scene(page, scenes["Part Two"][0]).click();
@@ -512,7 +512,7 @@ test("a quiet note says when someone else rearranges the book around where I wri
     { under: null, after: null },
   );
 
-  // then: a quiet note says the book was rearranged around it
+  // then: a quiet note says the work was rearranged around it
   await expect(quietNote(page)).toHaveText(
     "Someone else rearranged the work around “Part Two”.",
   );
@@ -527,7 +527,7 @@ test("writing in a chapter, the note names the part that was moved", async ({
 }) => {
   // given: the cursor in a chapter of the first part, followed live
   await aNewProject(page, "LiveNotedPart");
-  const { outline, ids } = await aBookShaped(page, [
+  const { outline, ids } = await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Chapter 1", under: "Part One" },
     { title: "Part Two", after: "Part One" },
@@ -551,7 +551,7 @@ test("writing in a chapter, the note names the part that was moved", async ({
 
 test("nesting a section myself tells me nothing", async ({ page }) => {
   // given: the cursor in a heading, followed live
-  await aBookFollowedLive(page, "LiveNestedMyself");
+  await aWorkFollowedLive(page, "LiveNestedMyself");
   await heading(page, "Part Two").click();
 
   // when: i nest the section myself
@@ -566,7 +566,7 @@ test("nesting a section myself tells me nothing", async ({ page }) => {
 
 test("a section added beside mine tells me nothing", async ({ page }) => {
   // given: the cursor in a heading, followed live
-  const { outline, ids } = await aBookFollowedLive(page, "LiveAddedBeside");
+  const { outline, ids } = await aWorkFollowedLive(page, "LiveAddedBeside");
   await heading(page, "Part Two").click();
 
   // when: another author adds a section beside it
@@ -588,7 +588,7 @@ const removedMeanwhile = (page: Page) =>
 
 async function writingInASceneOfPartTwo(page: Page, named: string) {
   await aNewProject(page, named);
-  const scenes = await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 });
   const [mine] = scenes["Part Two"];
   await followingLive(page);
   const { outline, ids } = await placedOnServer(page);
@@ -621,7 +621,7 @@ test("a section removed while I write in its scene asks, and Show it goes to my 
   );
   // when: i choose to see the scene
   await removedMeanwhile(page).getByRole("button", { name: "Show it" }).click();
-  // then: it is shown outside the book with my words
+  // then: it is shown outside the work with my words
   await expect(page).toHaveURL(/\/write\/loose/);
   await expect.poll(() => shown(page, mine)).toBe("Hello");
 });
@@ -656,7 +656,7 @@ test("a section removed while I am in its heading is told quietly", async ({
   page,
 }) => {
   // given: the cursor in a heading, followed live
-  const { outline, ids } = await aBookFollowedLive(page, "LiveRemovedHeading");
+  const { outline, ids } = await aWorkFollowedLive(page, "LiveRemovedHeading");
   await heading(page, "Part Two").click();
 
   // when: another author removes the section
@@ -701,7 +701,7 @@ test("having left my scene for its section's heading, the removal is told quietl
 
 test("removing my own section asks nothing more", async ({ page }) => {
   // given: the cursor in a heading, followed live
-  await aBookFollowedLive(page, "LiveRemovedMyself");
+  await aWorkFollowedLive(page, "LiveRemovedMyself");
   await heading(page, "Part Two").click();
 
   // when: i remove the section myself
@@ -722,7 +722,7 @@ test("the inspector says when the section it shows was removed", async ({
   page,
 }) => {
   // given: the tray open on a section, followed live
-  const { outline, ids } = await aBookFollowedLive(
+  const { outline, ids } = await aWorkFollowedLive(
     page,
     "LiveRemovedInspected",
   );
@@ -757,7 +757,7 @@ async function holdingBack(page: Page, method: string, url: RegExp) {
 
 async function aNewSceneWhosePlaceGoes(page: Page, named: string) {
   await aNewProject(page, named);
-  const scenes = await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 });
   await followingLive(page);
   const { outline, ids } = await placedOnServer(page);
   await scene(page, scenes["Part Two"][0]).click();
@@ -796,13 +796,13 @@ test("a new scene whose place is removed while it begins asks where its words go
   await expect(placeGone(page)).toBeVisible();
 });
 
-test("a new scene put at the end of the book keeps its words", async ({
+test("a new scene put at the end of the work keeps its words", async ({
   page,
 }) => {
   // given: a new scene begun, whose section another author removes while it is being made
   await aNewSceneWhosePlaceGoes(page, "LiveUnplacedSceneKept");
 
-  // when: i put it at the end of the book
+  // when: i put it at the end of the work
   await placeGone(page)
     .getByRole("button", { name: "Put it at the end of the work" })
     .click();
@@ -836,11 +836,11 @@ test("a new scene discarded leaves nothing behind", async ({ page }) => {
     .toBe(2);
 });
 
-test("a new section whose neighbour is removed while it begins can go to the end of the book", async ({
+test("a new section whose neighbour is removed while it begins can go to the end of the work", async ({
   page,
 }) => {
   // given: a new section begun after another, followed live
-  const { outline, ids } = await aBookFollowedLive(page, "LiveUnplacedSection");
+  const { outline, ids } = await aWorkFollowedLive(page, "LiveUnplacedSection");
   await heading(page, "Part Two").click();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
@@ -862,7 +862,7 @@ test("a new section whose neighbour is removed while it begins can go to the end
   await expect(placeGone(page)).toContainText(
     "Someone else removed the item your new section “Part Three” was going to follow.",
   );
-  // when: i put it at the end of the book
+  // when: i put it at the end of the work
   await placeGone(page)
     .getByRole("button", { name: "Put it at the end of the work" })
     .click();
@@ -875,10 +875,10 @@ test("a new section whose neighbour is removed while it begins can go to the end
 test("where I am reading holds while sections come and go above it", async ({
   page,
 }) => {
-  // given: a long book followed live on a short window
+  // given: a long work followed live on a short window
   await page.setViewportSize({ width: 1280, height: 420 });
   await aNewProject(page, "LiveReading");
-  await aBookWithScenes(page, {
+  await aWorkWithScenes(page, {
     "Part One": 3,
     "Part Two": 3,
     "Part Three": 3,
@@ -892,7 +892,7 @@ test("where I am reading holds while sections come and go above it", async ({
   await page.waitForTimeout(300);
   const at = async () => (await reading.boundingBox())!.y;
   const before = await at();
-  expect(before, "the book is long enough to scroll").toBeGreaterThan(0);
+  expect(before, "the work is long enough to scroll").toBeGreaterThan(0);
 
   // when: another author adds a section above it
   await anotherAuthor(page, "post", `/outlines/${outline}/sections`, {
@@ -920,9 +920,9 @@ test("where I am reading holds while sections come and go above it", async ({
 test("a change made from a view that is behind is refused gently, and the view catches up", async ({
   page,
 }) => {
-  // given: a book open in the writing view that hears no news
+  // given: a work open in the writing view that hears no news
   await routingLive(page, { withheld: ["outlines"] });
-  const { outline, ids } = await aBookFollowedLive(page, "LiveOvertaken", {
+  const { outline, ids } = await aWorkFollowedLive(page, "LiveOvertaken", {
     routed: true,
   });
   // and: a section another author removed meanwhile
@@ -941,23 +941,23 @@ test("a change made from a view that is behind is refused gently, and the view c
 
   await page.keyboard.press("Tab");
 
-  // then: i am told gently the book had changed
+  // then: i am told gently the work had changed
   await expect(
     page.getByRole("status").filter({ hasText: "in the meantime" }),
   ).toHaveText(
     "Someone else changed the work in the meantime, so that could not be done. You now see the current version.",
   );
-  // and: the book shows how it is now
+  // and: the work shows how it is now
   await expect(flow(page).getByRole("heading")).toHaveText(["Part One"]);
   // and: no alarm is raised
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("a section another author adds is taken into the book, without opening it again", async ({
+test("a section another author adds is taken into the work, without opening it again", async ({
   page,
 }) => {
-  // given: a book followed live in the writing view
-  const { outline, ids, reloads, heard } = await aBookFollowedLive(page, "LiveTakenIn");
+  // given: a work followed live in the writing view
+  const { outline, ids, reloads, heard } = await aWorkFollowedLive(page, "LiveTakenIn");
   const before = reloads();
   const told = heard();
 
@@ -972,12 +972,12 @@ test("a section another author adds is taken into the book, without opening it a
   await expect(heading(page, "Part Three")).toBeVisible();
   // and: it was told
   await expect.poll(() => heard()).toBeGreaterThan(told);
-  // and: the book was not opened again
+  // and: the work was not opened again
   await page.waitForTimeout(500);
   expect(reloads(), "the section was taken in as it came").toBe(before);
 });
 
-test("a change missed on the way opens the book again, and the book comes out right", async ({
+test("a change missed on the way opens the work again, and the work comes out right", async ({
   page,
 }) => {
   // given: a live channel that misses the second change told
@@ -997,9 +997,9 @@ test("a change missed on the way opens the book again, and the book comes out ri
       },
     },
   });
-  // and: a book open in the writing view
+  // and: a work open in the writing view
   await aNewProject(page, "LiveMissed");
-  const { outline, ids } = await aBookShaped(page, [
+  const { outline, ids } = await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
   ]);
@@ -1024,7 +1024,7 @@ test("a change missed on the way opens the book again, and the book comes out ri
   // and: so does the missed one
   await expect(
     heading(page, "The Very Beginning"),
-    "the rename that was missed is there too, so the book was opened again",
+    "the rename that was missed is there too, so the work was opened again",
   ).toBeVisible();
 });
 
@@ -1032,8 +1032,8 @@ test("a change missed on the way opens the book again, and the book comes out ri
 test("a change another author makes while mine is on its way is caught up once mine is through", async ({
   page,
 }) => {
-  // given: a book followed live in the writing view
-  const { outline, ids } = await aBookFollowedLive(page, "LiveWhileMine");
+  // given: a work followed live in the writing view
+  const { outline, ids } = await aWorkFollowedLive(page, "LiveWhileMine");
   // and: a scene outside it
   const theirs = await aSceneMade(page);
   await sceneCatalogued(page, theirs);
@@ -1071,12 +1071,12 @@ test("a change another author makes while mine is on its way is caught up once m
   ).toHaveCount(1);
 });
 
-test("a heading renamed on a book another author changed meanwhile is renamed again on the book as it is now", async ({
+test("a heading renamed on a work another author changed meanwhile is renamed again on the work as it is now", async ({
   page,
 }) => {
-  // given: a book open in the writing view that hears no news
+  // given: a work open in the writing view that hears no news
   await routingLive(page, { withheld: ["outlines"] });
-  const { outline, ids } = await aBookFollowedLive(page, "LiveRenamedOnNewer", {
+  const { outline, ids } = await aWorkFollowedLive(page, "LiveRenamedOnNewer", {
     routed: true,
   });
   // and: the other section renamed by another author meanwhile
@@ -1101,7 +1101,7 @@ test("a heading renamed on a book another author changed meanwhile is renamed ag
   await expect
     .poll(() => savedTitles(page))
     .toEqual(["Part One, drafted", "The Middle"]);
-  // and: mine was refused once for being made on the older book, then made again
+  // and: mine was refused once for being made on the older work, then made again
   await expect
     .poll(() => answered, {
       message: "refused as made on an older version, then sent again on the newer",

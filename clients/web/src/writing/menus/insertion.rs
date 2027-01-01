@@ -34,12 +34,12 @@ pub fn insertion(landing: Landing, desk: WritingDesk) -> impl IntoView {
 }
 
 /// What may be added in a gap: a scene, a section where the gap ends one, a top-level section
-/// where it ends the book in a nested one, and a scene brought back from outside the book.
+/// where it ends the work in a nested one, and a scene brought back from outside the work.
 fn adding_here(landing: StoredValue<Landing>, desk: WritingDesk) -> AnyView {
     let (ends_its_section, nested_at_the_end) = landing.with_value(|landing| {
         (
             ends_its_section(landing, desk),
-            ends_the_book(landing, desk)
+            ends_the_work(landing, desk)
                 && untrack(|| desk.structure.depth_of(&landing.section)) > 0,
         )
     });
@@ -68,11 +68,11 @@ fn adding_here(landing: StoredValue<Landing>, desk: WritingDesk) -> AnyView {
         .into_any()
 }
 
-pub fn book_edge(edge: Edge, desk: WritingDesk) -> impl IntoView {
+pub fn work_edge(edge: Edge, desk: WritingDesk) -> impl IntoView {
     html::div()
         .class(match edge {
-            Edge::Start => "insertion book-start",
-            Edge::End => "insertion book-end",
+            Edge::Start => "insertion work-start",
+            Edge::End => "insertion work-end",
         })
         .child(
             html::div().class("reach").child((
@@ -102,7 +102,7 @@ fn ends_its_section(landing: &Landing, desk: WritingDesk) -> bool {
         && untrack(|| desk.structure.scenes_of(&landing.section).last() == landing.after.as_ref())
 }
 
-fn ends_the_book(landing: &Landing, desk: WritingDesk) -> bool {
+fn ends_the_work(landing: &Landing, desk: WritingDesk) -> bool {
     ends_its_section(landing, desk)
         && untrack(|| desk.structure.last_section()).as_ref() == Some(&landing.section)
 }

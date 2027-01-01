@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookWithScenes } from "./support/book";
+import { aWorkWithScenes } from "./support/work";
 import { aNewProject } from "./support/shell";
 import { openTheWritingView, saveState, scene, wordCount } from "./support/writing";
 import { routingLive } from "./support/live";
@@ -43,9 +43,9 @@ test("a scene written elsewhere, whose text is not here, counts as the server co
 }) => {
   // given: one scene whose text is not here
   const held = await holdingBackTheTextOfOneScene(page);
-  // and: the book open in the writing view, counting every word
+  // and: the work open in the writing view, counting every word
   await aNewProject(page, "CountedLive");
-  const scenes = await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 });
   const [later] = scenes["Part Two"];
   held.scenes = [later];
   // and: how often the counts are asked for kept
@@ -84,7 +84,7 @@ test("a count told for the scene being written here does not stand over it", asy
   };
   // and: a scene written here, counting every word
   await aNewProject(page, "CountedHere");
-  const scenes = await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 });
   const [first] = scenes["Part One"];
   const [later] = scenes["Part Two"];
   held.scenes = [later];
@@ -122,7 +122,7 @@ test("counts answered after newer ones were told keep the newer ones and take in
     }
   };
   await aNewProject(page, "CountedOvertaken");
-  const [later, other] = (await aBookWithScenes(page, { "Part One": 2 }))["Part One"];
+  const [later, other] = (await aWorkWithScenes(page, { "Part One": 2 }))["Part One"];
   held.scenes = [later, other];
   // and: the counts held back while they are asked for
   let release = () => {};
@@ -140,7 +140,7 @@ test("counts answered after newer ones were told keep the newer ones and take in
       ],
     });
   });
-  // when: the writing view asks for the counts of the whole book
+  // when: the writing view asks for the counts of the whole work
   await openTheWritingView(page);
   await wordCount(page).click();
   await expect.poll(() => answering).toBe(true);

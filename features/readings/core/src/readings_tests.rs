@@ -14,8 +14,8 @@ use tombstones::InMemoryTombstones;
 use transactions::{InMemoryTransactions, Transaction};
 
 use crate::catalog::{
-    BookOutline, CatalogError, KnownBooks, KnownSceneTexts, OutlinedSection, ReadingCopyCatalog,
-    ReadingCopyContents, ReadingCopySummary,
+    CatalogError, KnownSceneTexts, KnownWorks, OutlinedSection, ReadingCopyCatalog,
+    ReadingCopyContents, ReadingCopySummary, WorkOutline,
 };
 use crate::contents::{Block, Contents, Part, Run};
 use crate::error::ReadingsError;
@@ -25,7 +25,7 @@ use crate::link::{ProjectLink, SceneLink, SectionLink};
 use crate::readings::ReadingsCore;
 use crate::{AccountParts, ReadingStores, Remembered};
 
-/// No reading copies, as these cases are about the live book.
+/// No reading copies, as these cases are about the live work.
 struct NoCopies;
 
 #[async_trait]
@@ -78,7 +78,7 @@ impl ReadingCopyCatalog for NoCopies {
     }
 }
 
-/// No reading copies' contents, as these cases are about the live book.
+/// No reading copies' contents, as these cases are about the live work.
 struct NoContents;
 
 #[async_trait]
@@ -109,10 +109,10 @@ impl ReadingCopyContents for NoContents {
     }
 }
 
-struct Outlines(HashMap<ProjectLink, BookOutline>);
+struct Outlines(HashMap<ProjectLink, WorkOutline>);
 
 #[async_trait]
-impl KnownBooks for Outlines {
+impl KnownWorks for Outlines {
     async fn keep_outline(
         &self,
         _transaction: &mut Transaction,
@@ -143,7 +143,7 @@ impl KnownBooks for Outlines {
         Ok(false)
     }
 
-    async fn forget_book(
+    async fn forget_work(
         &self,
         _transaction: &mut Transaction,
         _project: &ProjectLink,
@@ -152,7 +152,7 @@ impl KnownBooks for Outlines {
         Ok(())
     }
 
-    async fn outline_of(&self, project: &ProjectLink) -> Result<Option<BookOutline>, CatalogError> {
+    async fn outline_of(&self, project: &ProjectLink) -> Result<Option<WorkOutline>, CatalogError> {
         Ok(self.0.get(project).cloned())
     }
 }
@@ -222,7 +222,7 @@ fn text(words: &str) -> Vec<Block> {
 }
 
 fn readings(sections: Vec<OutlinedSection>, texts: &[(&str, &str)]) -> ReadingsCore {
-    let outline = BookOutline {
+    let outline = WorkOutline {
         title: "The Loom".to_owned(),
         language: None,
         sections,
@@ -241,7 +241,7 @@ fn readings(sections: Vec<OutlinedSection>, texts: &[(&str, &str)]) -> ReadingsC
             throttles: Arc::new(InMemoryThrottles::default()),
         },
         Remembered {
-            books: Arc::new(Outlines(HashMap::from([(
+            works: Arc::new(Outlines(HashMap::from([(
                 ProjectLink::from("project_loom"),
                 outline,
             )]))),
@@ -273,8 +273,8 @@ fn shape(parts: &[Part]) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn the_book_lays_out_each_section_then_the_scenes_it_holds() {
-    // given: a book of a part with two scenes and a nested chapter with one
+async fn the_work_lays_out_each_section_then_the_scenes_it_holds() {
+    // given: a work of a part with two scenes and a nested chapter with one
     let readings = readings(
         vec![
             section("part_one", 0, &["scene_harbour", "scene_wall"]),
@@ -287,17 +287,17 @@ async fn the_book_lays_out_each_section_then_the_scenes_it_holds() {
         ],
     );
 
-    // when: the live book is asked for
-    let book = readings
-        .live_book("project_loom", &Agent::Local)
+    // when: the live work is asked for
+    let work = readings
+        .live_work("project_loom", &Agent::Local)
         .await
-        .expect("the book should be put together");
+        .expect("the work should be put together");
 
     // then: it carries the outline's title
-    assert_eq!(book.title, "The Loom");
+    assert_eq!(work.title, "The Loom");
     // and: each section comes before its scenes, at its depth, in reading order
     assert_eq!(
-        shape(&book.parts),
+        shape(&work.parts),
         [
             "part_one",
             "- scene_harbour",
@@ -307,7 +307,7 @@ async fn the_book_lays_out_each_section_then_the_scenes_it_holds() {
         ]
     );
     // and: each scene holds its own text
-    let Part::Scene { blocks, .. } = &book.parts[2] else {
+    let Part::Scene { blocks, .. } = &work.parts[2] else {
         panic!("the third part is a scene");
     };
     assert_eq!(blocks, &text("Hedy counted them."));
@@ -315,7 +315,7 @@ async fn the_book_lays_out_each_section_then_the_scenes_it_holds() {
 
 #[tokio::test]
 async fn a_section_that_holds_no_scene_is_its_heading_alone() {
-    // given: a book whose first section holds nothing yet
+    // given: a work whose first section holds nothing yet
     let readings = readings(
         vec![
             section("part_one", 0, &[]),
@@ -324,55 +324,55 @@ async fn a_section_that_holds_no_scene_is_its_heading_alone() {
         &[("scene_harbour", "The boats came in.")],
     );
 
-    // when: the live book is asked for
-    let book = readings
-        .live_book("project_loom", &Agent::Local)
+    // when: the live work is asked for
+    let work = readings
+        .live_work("project_loom", &Agent::Local)
         .await
-        .expect("the book should be put together");
+        .expect("the work should be put together");
 
     // then: the empty section is a heading followed by the next
     assert_eq!(
-        shape(&book.parts),
+        shape(&work.parts),
         ["part_one", "part_two", "- scene_harbour"]
     );
 }
 
 #[tokio::test]
 async fn a_scene_whose_text_is_not_kept_yet_is_there_with_nothing_in_it() {
-    // given: a book of two scenes, the text of one not kept yet
+    // given: a work of two scenes, the text of one not kept yet
     let readings = readings(
         vec![section("part_one", 0, &["scene_harbour", "scene_new"])],
         &[("scene_harbour", "The boats came in.")],
     );
 
-    // when: the live book is asked for
-    let book = readings
-        .live_book("project_loom", &Agent::Local)
+    // when: the live work is asked for
+    let work = readings
+        .live_work("project_loom", &Agent::Local)
         .await
-        .expect("the book should be put together");
+        .expect("the work should be put together");
 
-    // then: both scenes are in it, so a follower knows every scene the book holds
+    // then: both scenes are in it, so a follower knows every scene the work holds
     assert_eq!(
-        shape(&book.parts),
+        shape(&work.parts),
         ["part_one", "- scene_harbour", "- scene_new"]
     );
     // and: the one not kept yet has nothing in it
     assert!(matches!(
-        &book.parts[2],
+        &work.parts[2],
         Part::Scene { blocks, .. } if blocks.is_empty()
     ));
 }
 
 #[tokio::test]
 async fn a_project_without_an_outline_is_not_there() {
-    // given: the book of another project
+    // given: the work of another project
     let readings = readings(vec![section("part_one", 0, &[])], &[]);
 
-    // when: the live book of a project with no outline is asked for
+    // when: the live work of a project with no outline is asked for
     let refused = readings
-        .live_book("project_unknown", &Agent::Local)
+        .live_work("project_unknown", &Agent::Local)
         .await
-        .expect_err("a project without an outline has no book");
+        .expect_err("a project without an outline has no work");
 
     // then: the project is not there
     assert!(matches!(refused, ReadingsError::ProjectNotThere));

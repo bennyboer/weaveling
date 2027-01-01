@@ -149,17 +149,17 @@ impl StatusNote {
             .child(icons::mark(icon))
     }
 
-    /// The words in the book or the section, switched by a click; on the loose side, the words outside the book.
+    /// The words in the work or the section, switched by a click; on the loose side, the words outside the work.
     fn word_count(self) -> AnyView {
         let desk = self.desk;
 
         match desk.side {
-            Side::Book => html::button()
+            Side::Work => html::button()
                 .r#type("button")
                 .class("word-count")
                 .attr("title", move || match desk.word_count.counted() {
-                    Counted::Section => speech::say("count-whole-book"),
-                    Counted::Book => speech::say("count-section"),
+                    Counted::Section => speech::say("count-whole-work"),
+                    Counted::Work => speech::say("count-section"),
                 })
                 .on(ev::click, move |_| desk.word_count.toggle())
                 .child(move || counted(desk))
@@ -170,7 +170,7 @@ impl StatusNote {
                     let words = desk.word_count.words_in(&desk.loose.in_order());
 
                     speech::say_with(
-                        "words-not-in-the-book",
+                        "words-not-in-the-work",
                         &[("words", in_words(words).into())],
                     )
                 })
@@ -220,7 +220,7 @@ fn counted(desk: WritingDesk) -> String {
     let words = in_words(desk.word_count.words());
 
     match desk.word_count.counted() {
-        Counted::Book => speech::say_with("words-in-the-book", &[("words", words.as_str().into())]),
+        Counted::Work => speech::say_with("words-in-the-work", &[("words", words.as_str().into())]),
         Counted::Section => match desk
             .writing_in
             .section()

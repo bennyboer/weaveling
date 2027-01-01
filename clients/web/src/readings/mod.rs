@@ -1,5 +1,3 @@
-/// The book's text as it is read, section by section and scene by scene.
-mod book_text;
 /// What of the work is chosen to share in a new reading copy.
 mod chosen_to_share;
 /// The button beside a section or a scene that begins feedback on it.
@@ -43,3 +41,5 @@ mod way_through;
 mod what_to_read;
 /// What of the work to share in a new reading copy: the whole work, sections or scenes.
 mod what_to_share;
+/// The work's text as it is read, section by section and scene by scene.
+mod work_text;

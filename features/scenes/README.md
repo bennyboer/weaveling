@@ -18,7 +18,7 @@ So whichever comes second waits for the first, and sees what the first wrote.
 On SQLite, only one writer runs at a time, which has the same effect.
 A test sends two hundred updates and fifty compactions at once, and finds every one of the updates in the prose.
 
-**A scene belongs to a project, and to nothing else.** Views will point at prose — the outline arranges it, an idea may name it — but ownership is a column on the scene itself, and the project’s deletion sweep is the only thing that removes one. Nothing an author throws away can take prose with it: an idea is disposable, a scene is the book.
+**A scene belongs to a project, and to nothing else.** Views will point at prose — the outline arranges it, an idea may name it — but ownership is a column on the scene itself, and the project’s deletion sweep is the only thing that removes one. Nothing an author throws away can take prose with it: an idea is disposable, a scene is the work.
 
 **Scenes announce, though they are not event-sourced.** Linking an idea, unlinking one and deleting a scene are told to the rest of the app as `scene.idea-linked`, `scene.idea-unlinked` and `scene.deleted`, written into the scenes outbox **in the same transaction as the change** — so a change that rolls back is never announced, and one that commits always is. Only a real change is announced: linking an idea twice says so once. Writing and retitling announce nothing; they concern no one outside.
 
@@ -74,9 +74,9 @@ Each of their steps is safe to repeat.
 The chore `forget-old-scene-hearings` forgets the old records of received messages.
 
 **A restyle counts each page once and carries on once.**
-*Fixed on 2026-11-02, after the transaction audit. Before, a page received again claimed the book again, a first message received again reset `done`, and `done` grew past `total`.*
+*Fixed on 2026-11-02, after the transaction audit. Before, a page received again claimed the work again, a first message received again reset `done`, and `done` grew past `total`.*
 The task keeps a `cursor`: the last scene that its counted pages reached.
-`begin` begins only a newer change, or a book that was never restyled.
+`begin` begins only a newer change, or a work that was never restyled.
 So the same change received again starts nothing over.
 `standing` returns the task's change, its cursor, and whether it is finished.
 From that, the core decides what to do with a page:

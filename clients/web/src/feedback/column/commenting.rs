@@ -6,7 +6,7 @@ use crate::feedback::column::FEEDBACK;
 use crate::feedback::model::{About, Feedback, FeedbackId, FeedbackKind, ReadingCopyPlace};
 use crate::outline::model::SectionId;
 use crate::readings;
-use crate::readings::model::Book;
+use crate::readings::model::Work;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::scenes::model::SceneId;
 use crate::shared::components::drawer::Drawer;
@@ -111,9 +111,9 @@ impl Commenting {
             .with(|feedback| feedback.iter().filter(|piece| left_to_do(piece)).count())
     }
 
-    /// How many comments not done yet lie in each section of the book: on the section itself, or on a scene of it or a passage in one.
-    pub fn not_done_by_section(self, book: &Book) -> HashMap<SectionId, usize> {
-        let section_of: HashMap<&SceneId, &SectionId> = book
+    /// How many comments not done yet lie in each section of the work: on the section itself, or on a scene of it or a passage in one.
+    pub fn not_done_by_section(self, work: &Work) -> HashMap<SectionId, usize> {
+        let section_of: HashMap<&SceneId, &SectionId> = work
             .sections
             .iter()
             .flat_map(|outlined| {

@@ -4,7 +4,7 @@ use readings_core::{
 };
 use scenes_contract::{BlockDTO, MarksDTO, RunDTO};
 
-/// The sections as the outline told them, with only the scenes they hold, as a book shows no notes.
+/// The sections as the outline told them, with only the scenes they hold, as a work shows no notes.
 pub(crate) fn to_told_sections(told: &[SectionStateDTO]) -> Vec<ToldSection> {
     told.iter()
         .map(|section| ToldSection {

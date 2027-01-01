@@ -120,9 +120,9 @@ fn way_back(question: &Question) -> Option<&'static str> {
 
 fn loose_and_at(scene: &SceneId) -> String {
     let path = window().location().pathname().unwrap_or_default();
-    let book = path.trim_end_matches('/').trim_end_matches("/loose");
+    let work = path.trim_end_matches('/').trim_end_matches("/loose");
 
-    format!("{book}/loose?scene={scene}")
+    format!("{work}/loose?scene={scene}")
 }
 
 fn offered(question: &Question, desk: WritingDesk) -> Vec<(&'static str, Answer)> {
@@ -138,7 +138,7 @@ fn offered(question: &Question, desk: WritingDesk) -> Vec<(&'static str, Answer)
             ("renamed-meanwhile-mine", Answer::KeptMine),
         ],
         Question::RemoveChosen { .. } => match desk.side {
-            Side::Book => vec![
+            Side::Work => vec![
                 ("answer-take-out", Answer::TakenOut),
                 ("answer-move-to-trash", Answer::Trashed),
             ],
@@ -218,7 +218,7 @@ fn chosen_told(scenes: usize, sections: usize, side: Side) -> Vec<&'static str> 
         _ => "chosen-both",
     };
     let ways = match side {
-        Side::Book => "chosen-ways-book",
+        Side::Work => "chosen-ways-work",
         Side::Loose => "chosen-ways-loose",
     };
 
@@ -270,7 +270,7 @@ fn renamed(titles: RenamedTitles, answer: Answer, desk: WritingDesk) {
     }
 }
 
-/// The chosen scenes taken out of the book or moved into the trash, and the chosen sections removed,
+/// The chosen scenes taken out of the work or moved into the trash, and the chosen sections removed,
 /// the last first, as one step the history keeps.
 fn removed_chosen(
     scenes: Vec<SceneId>,
@@ -299,10 +299,10 @@ mod tests {
 
     #[test]
     fn removing_chosen_scenes_tells_what_is_chosen_and_the_ways_out() {
-        // expect: scenes alone in the book
+        // expect: scenes alone in the work
         assert_eq!(
-            chosen_told(2, 0, Side::Book),
-            vec!["chosen-scenes", "chosen-ways-book"]
+            chosen_told(2, 0, Side::Work),
+            vec!["chosen-scenes", "chosen-ways-work"]
         );
         // and: scenes alone among the loose ones
         assert_eq!(
@@ -315,13 +315,13 @@ mod tests {
     fn removing_chosen_sections_tells_they_go_whole() {
         // expect: sections alone
         assert_eq!(
-            chosen_told(0, 1, Side::Book),
-            vec!["chosen-sections", "chosen-whole", "chosen-ways-book"]
+            chosen_told(0, 1, Side::Work),
+            vec!["chosen-sections", "chosen-whole", "chosen-ways-work"]
         );
         // and: sections with scenes
         assert_eq!(
-            chosen_told(3, 2, Side::Book),
-            vec!["chosen-both", "chosen-whole", "chosen-ways-book"]
+            chosen_told(3, 2, Side::Work),
+            vec!["chosen-both", "chosen-whole", "chosen-ways-work"]
         );
     }
 }

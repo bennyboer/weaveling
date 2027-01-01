@@ -513,7 +513,7 @@ mod tests {
             ("https://127.0.0.1:8080", InvalidPublicUrl::NoDomain),
             ("http://[::1]:8080", InvalidPublicUrl::NoDomain),
             (
-                "https://weaveling.example.com/books",
+                "https://weaveling.example.com/works",
                 InvalidPublicUrl::MoreThanTheOrigin,
             ),
             (

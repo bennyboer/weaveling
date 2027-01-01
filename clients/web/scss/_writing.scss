@@ -55,7 +55,7 @@
     line-height: 1.25;
   }
 
-  /* Only the book's first heading starts without room above it; a new section begun inside the first one keeps its room. */
+  /* Only the work's first heading starts without room above it; a new section begun inside the first one keeps its room. */
   .in-flow:first-of-type > .heading-row > .heading,
   > .heading:first-child {
     margin-top: 0;
@@ -340,11 +340,11 @@
     height: 2rem;
   }
 
-  .insertion.book-start .reach {
+  .insertion.work-start .reach {
     height: 2rem;
   }
 
-  .insertion.book-end .reach {
+  .insertion.work-end .reach {
     top: 2rem;
     bottom: auto;
     height: 2rem;

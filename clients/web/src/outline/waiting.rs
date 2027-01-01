@@ -15,7 +15,7 @@ pub(super) fn kept(tree: OutlineTree) -> impl IntoView {
     (
         html::p()
             .class("tally")
-            .child(move || crate::outline::waiting::not_in_the_book(outline)),
+            .child(move || crate::outline::waiting::not_in_the_work(outline)),
         crate::outline::waiting::waiting_scenes(tree),
         move || {
             (outline.ready() && outline.waiting_scenes().is_empty()).then(|| {
@@ -73,9 +73,9 @@ fn waiting_ideas(tree: OutlineTree) -> impl IntoView {
 }
 
 /// How many scenes are not in the work yet, as the tray tells it.
-pub(super) fn not_in_the_book(outline: ProjectOutline) -> String {
+pub(super) fn not_in_the_work(outline: ProjectOutline) -> String {
     speech::say_with(
-        "outline-not-in-the-book",
+        "outline-not-in-the-work",
         &[("count", outline.waiting_scenes().len().to_string().into())],
     )
 }

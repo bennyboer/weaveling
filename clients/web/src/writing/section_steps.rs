@@ -74,15 +74,15 @@ struct Sitting {
 
 fn sitting(structure: Structure, section: &SectionId) -> Option<Sitting> {
     structure
-        .read(|book| {
-            let rank = book.sections.rank_of(section)?;
-            let siblings = book.sections.siblings_of(section);
+        .read(|work| {
+            let rank = work.sections.rank_of(section)?;
+            let siblings = work.sections.siblings_of(section);
 
             Some(Sitting {
-                parent: book.sections.parent_of(section).cloned(),
+                parent: work.sections.parent_of(section).cloned(),
                 before: rank.checked_sub(1).map(|before| siblings[before].clone()),
                 after: siblings[rank + 1..].to_vec(),
-                children: book.sections.children_of(section).to_vec(),
+                children: work.sections.children_of(section).to_vec(),
             })
         })
         .flatten()
@@ -237,7 +237,7 @@ fn fits(structure: Structure, step: &SectionStep, sits: &Sitting, walking: Walki
                 && &sits.before == after
                 && sits.children.is_empty()
                 && structure
-                    .read(|book| book.sections.attachments_in(section).is_empty())
+                    .read(|work| work.sections.attachments_in(section).is_empty())
                     .unwrap_or(false)
         }
         (SectionStep::Added { .. }, Walking::Forth) => false,
@@ -388,9 +388,9 @@ fn tell_unfit(desk: WritingDesk, step: &SectionStep, walking: Walking) {
         SectionStep::Added { section, .. }
             if untrack(|| {
                 desk.structure
-                    .read(|book| {
-                        !book.sections.children_of(section).is_empty()
-                            || !book.sections.attachments_in(section).is_empty()
+                    .read(|work| {
+                        !work.sections.children_of(section).is_empty()
+                            || !work.sections.attachments_in(section).is_empty()
                     })
                     .unwrap_or(false)
             }) =>

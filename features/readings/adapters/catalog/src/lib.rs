@@ -44,7 +44,7 @@ mod sqlite_tests;
 
 pub use contents_memory::InMemoryReadingCopyContents;
 pub use copies_memory::InMemoryReadingCopyCatalog;
-pub use outline_memory::InMemoryKnownBooks;
+pub use outline_memory::InMemoryKnownWorks;
 pub use scene_texts_memory::InMemoryKnownSceneTexts;
 
 #[cfg(feature = "postgres")]
@@ -52,7 +52,7 @@ pub use contents_postgres::PostgresReadingCopyContents;
 #[cfg(feature = "postgres")]
 pub use copies_postgres::PostgresReadingCopyCatalog;
 #[cfg(feature = "postgres")]
-pub use outline_postgres::PostgresKnownBooks;
+pub use outline_postgres::PostgresKnownWorks;
 #[cfg(feature = "postgres")]
 pub use scene_texts_postgres::PostgresKnownSceneTexts;
 
@@ -61,6 +61,6 @@ pub use contents_sqlite::SqliteReadingCopyContents;
 #[cfg(feature = "sqlite")]
 pub use copies_sqlite::SqliteReadingCopyCatalog;
 #[cfg(feature = "sqlite")]
-pub use outline_sqlite::SqliteKnownBooks;
+pub use outline_sqlite::SqliteKnownWorks;
 #[cfg(feature = "sqlite")]
 pub use scene_texts_sqlite::SqliteKnownSceneTexts;

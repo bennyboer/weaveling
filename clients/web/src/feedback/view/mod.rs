@@ -87,7 +87,7 @@ impl FeedbackView {
         };
         shown.ask_afresh_once_chosen();
         shown.follow_what_is_heard();
-        crate::feedback::view::read_into(&id, chosen.book);
+        crate::feedback::view::read_into(&id, chosen.work);
 
         shown
     }
@@ -189,7 +189,7 @@ impl FeedbackView {
         let newest_first = self.chosen.newest_first;
 
         html::div().class("narrowing").child((
-            pickers::about_picker(self.chosen.narrowed, self.copies, self.chosen.book),
+            pickers::about_picker(self.chosen.narrowed, self.copies, self.chosen.work),
             pickers::giver_picker(self.chosen.by, self.givers),
             html::button()
                 .r#type("button")

@@ -5,10 +5,10 @@
 
 pub(crate) mod blocks;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
-pub(crate) mod books;
-#[cfg(any(feature = "postgres", feature = "sqlite"))]
 pub(crate) mod contents;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 pub(crate) mod copies;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 pub(crate) mod scene_texts;
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
+pub(crate) mod works;

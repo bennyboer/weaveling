@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::projects::model::ProjectId;
-use crate::readings::model::{Book, OutlinedSection};
+use crate::readings::model::{OutlinedSection, Work};
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
@@ -17,10 +17,10 @@ const SUBJECT: &str = "work";
 const COPIES: &str = "/api/readings/copies";
 const COPY: &str = "copy";
 
-pub async fn live_book(project: &ProjectId) -> Result<Book, ApiError> {
+pub async fn live_work(project: &ProjectId) -> Result<Work, ApiError> {
     let told: ContentsDTO = http::got(&format!("{LIVE}?project={project}"), SUBJECT).await?;
 
-    Ok(crate::readings::model::to_book(told))
+    Ok(crate::readings::model::to_work(told))
 }
 
 /// The sections of a project's work as it is written now, in reading order, without any text.
@@ -46,12 +46,12 @@ pub async fn copies(project: &ProjectId) -> Result<Vec<ListedReadingCopy>, ApiEr
 }
 
 /// One reading copy, with the work as it was frozen.
-pub async fn reading_copy(copy: &ReadingCopyId) -> Result<(ListedReadingCopy, Book), ApiError> {
+pub async fn reading_copy(copy: &ReadingCopyId) -> Result<(ListedReadingCopy, Work), ApiError> {
     let read: ReadingCopyDTO = http::got(&format!("{COPIES}/{copy}"), COPY).await?;
 
     Ok((
         crate::readings::reading_copies::to_listed_reading_copy(read.copy)?,
-        crate::readings::model::to_book(read.contents),
+        crate::readings::model::to_work(read.contents),
     ))
 }
 

@@ -1009,7 +1009,7 @@ async function guestReadingAnswered(
             maker: "Ada Lindqvist",
             made_by_you: false,
             made_at: "2026-11-20T10:00:00Z",
-            extent: { kind: "book" },
+            extent: { kind: "work" },
             open_until: null,
             deleted_on: null,
             open: true,
@@ -1120,7 +1120,7 @@ test("a guest comments on a scene, keeps it as a draft and submits it", async ({
   await expect(page.getByText("The shuttle flew across the loom.")).toBeVisible();
 
   // when: she comments on the scene
-  const scene = page.locator(".book .scene").first();
+  const scene = page.locator(".work .scene").first();
   await scene.hover();
   await scene.getByRole("button", { name: "Comment on this scene" }).click();
   const column = page.getByRole("complementary", { name: "Feedback" });

@@ -94,7 +94,7 @@ async fn catalogued(wired: &Wired, project: &str) -> Vec<OutlineId> {
         .collect()
 }
 
-async fn a_written_book(wired: &Wired) -> (OutlineId, Vec<SectionId>) {
+async fn a_written_work(wired: &Wired) -> (OutlineId, Vec<SectionId>) {
     let outline = wired
         .outlines
         .open("project_1", &eventsourcing::an_author())
@@ -269,10 +269,10 @@ async fn a_start_naming_an_outline_that_was_never_stored_is_refused() {
 }
 
 #[tokio::test]
-async fn a_service_that_never_saw_the_writes_reads_the_same_book_out_of_the_log() {
-    // given: a written book
+async fn a_service_that_never_saw_the_writes_reads_the_same_work_out_of_the_log() {
+    // given: a written work
     let wired = a_workbench();
-    let (outline, _) = a_written_book(&wired).await;
+    let (outline, _) = a_written_work(&wired).await;
 
     // when: it is read by a service that never saw it written
     let replayed = (wired.reopened)()
@@ -302,15 +302,15 @@ async fn a_service_that_never_saw_the_writes_reads_the_same_book_out_of_the_log(
             .map(|scene| scene.to_string())
             .collect::<Vec<_>>(),
         vec!["scene_0", "scene_1", "scene_2"],
-        "and the book has to read in the same order it did before the promotion"
+        "and the work has to read in the same order it did before the promotion"
     );
 }
 
 #[tokio::test]
-async fn a_snapshot_carries_the_whole_shape_of_the_book() {
-    // given: a written book
+async fn a_snapshot_carries_the_whole_shape_of_the_work() {
+    // given: a written work
     let wired = a_workbench();
-    let (outline, _) = a_written_book(&wired).await;
+    let (outline, _) = a_written_work(&wired).await;
     let built = standing(&wired, &outline).await;
 
     // when: it is snapshotted
@@ -327,7 +327,7 @@ async fn a_snapshot_carries_the_whole_shape_of_the_book() {
     // and: keeps them nested
     assert!(
         sections.iter().any(|placed| placed.parent.is_some()),
-        "a flat snapshot of a nested book would lose the nesting silently"
+        "a flat snapshot of a nested work would lose the nesting silently"
     );
 }
 

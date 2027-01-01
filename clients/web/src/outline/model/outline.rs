@@ -5,7 +5,7 @@ use crate::ideas::model::IdeaId;
 use crate::scenes::model::SceneId;
 
 crate::shared::ids::id! {
-    /// Names the outline of a book.
+    /// Names the outline of a work.
     OutlineId
 }
 
@@ -277,7 +277,7 @@ mod tests {
     }
 
     #[test]
-    fn a_book_is_read_depth_first_with_each_section_before_its_children() {
+    fn a_work_is_read_depth_first_with_each_section_before_its_children() {
         // given: an outline with children stored after the next part
         let outline = an_outline(vec![
             a_section("part_1", None),
@@ -304,7 +304,7 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_book_has_nothing_to_read() {
+    fn an_empty_work_has_nothing_to_read() {
         // expect: an empty outline reads as nothing
         assert!(an_outline(Vec::new()).sections.reading_order().is_empty());
     }

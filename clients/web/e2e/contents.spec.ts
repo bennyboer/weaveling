@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "./support/test";
 
 import { aNewProject, API, aSceneMade, scenesCatalogued } from "./support/shell";
-import { aBookShaped } from "./support/book";
+import { aWorkShaped } from "./support/work";
 import { flow, openTheWritingView, rail } from "./support/writing";
 
 const tab = (page: Page) =>
@@ -27,11 +27,11 @@ async function titled(page: Page, scene: string, title: string) {
   expect(renamed.ok()).toBe(true);
 }
 
-async function aBookInParts(
+async function aWorkInParts(
   page: Page,
   scenesIn: Record<string, string[]>,
 ): Promise<Record<string, string>> {
-  const { outline, ids } = await aBookShaped(page, [
+  const { outline, ids } = await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
     { title: "The Workshop", under: "Part One" },
@@ -68,12 +68,12 @@ async function openTheContents(page: Page) {
   await expect(rail(page)).toBeVisible();
 }
 
-test("the contents show the book's sections, nested, with their scenes folded away", async ({
+test("the contents show the work's sections, nested, with their scenes folded away", async ({
   page,
 }) => {
-  // given: a book in nested sections, open in the writing view
+  // given: a work in nested sections, open in the writing view
   await aNewProject(page, "Contents");
-  await aBookInParts(page, {
+  await aWorkInParts(page, {
     "Part One": ["The Letter"],
     "The Workshop": ["Sawdust"],
     "Part Two": ["The Ferry"],
@@ -94,9 +94,9 @@ test("the contents show the book's sections, nested, with their scenes folded aw
 test("a section unfolds to its scenes, and folds them away again", async ({
   page,
 }) => {
-  // given: a book in nested sections with its contents open
+  // given: a work in nested sections with its contents open
   await aNewProject(page, "Unfolding");
-  await aBookInParts(page, {
+  await aWorkInParts(page, {
     "Part One": ["The Letter"],
     "The Workshop": ["Sawdust", "Shavings"],
     "Part Two": ["The Ferry"],
@@ -126,9 +126,9 @@ test("a section unfolds to its scenes, and folds them away again", async ({
 test("everything unfolds and folds at once, each only when it would change something", async ({
   page,
 }) => {
-  // given: a book in nested sections with its contents open
+  // given: a work in nested sections with its contents open
   await aNewProject(page, "Everything");
-  await aBookInParts(page, {
+  await aWorkInParts(page, {
     "Part One": ["The Letter"],
     "The Workshop": ["Sawdust"],
     "Part Two": ["The Ferry"],
@@ -176,13 +176,13 @@ test("everything unfolds and folds at once, each only when it would change somet
   await expect(unfoldAll).toBeEnabled();
 });
 
-test("choosing a scene goes there, however far down the book it is", async ({
+test("choosing a scene goes there, however far down the work it is", async ({
   page,
 }) => {
-  // given: a long book with its contents open
+  // given: a long work with its contents open
   await aNewProject(page, "FarDown");
   const many = Array.from({ length: 12 }, (_, nth) => `Early ${nth + 1}`);
-  const scenes = await aBookInParts(page, {
+  const scenes = await aWorkInParts(page, {
     "Part One": many,
     "Part Two": ["The Ferry"],
   });
@@ -202,9 +202,9 @@ test("choosing a scene goes there, however far down the book it is", async ({
 });
 
 test("choosing a section goes to its heading", async ({ page }) => {
-  // given: a long book with its contents open
+  // given: a long work with its contents open
   await aNewProject(page, "ToHeading");
-  await aBookInParts(page, {
+  await aWorkInParts(page, {
     "Part One": Array.from({ length: 12 }, (_, nth) => `Early ${nth + 1}`),
     "Part Two": ["The Ferry"],
   });
@@ -223,9 +223,9 @@ test("choosing a section goes to its heading", async ({ page }) => {
 test("the contents stay open, or closed, as they were left", async ({
   page,
 }) => {
-  // given: a book with its contents open
+  // given: a work with its contents open
   await aNewProject(page, "Kept");
-  await aBookInParts(page, { "Part One": ["The Letter"] });
+  await aWorkInParts(page, { "Part One": ["The Letter"] });
   await openTheWritingView(page);
   await openTheContents(page);
 
@@ -243,9 +243,9 @@ test("the contents stay open, or closed, as they were left", async ({
 });
 
 test("Escape inside the contents closes them", async ({ page }) => {
-  // given: a book with its contents open
+  // given: a work with its contents open
   await aNewProject(page, "Escaping");
-  await aBookInParts(page, { "Part One": ["The Letter"] });
+  await aWorkInParts(page, { "Part One": ["The Letter"] });
   await openTheWritingView(page);
   await openTheContents(page);
 
@@ -262,9 +262,9 @@ test("on a narrow window, choosing an entry puts the contents away", async ({
 }) => {
   // given: a narrow window
   await page.setViewportSize({ width: 700, height: 900 });
-  // and: a book with its contents open
+  // and: a work with its contents open
   await aNewProject(page, "Narrow");
-  await aBookInParts(page, {
+  await aWorkInParts(page, {
     "Part One": ["The Letter"],
     "Part Two": ["The Ferry"],
   });
@@ -283,9 +283,9 @@ test("on a narrow window, choosing an entry puts the contents away", async ({
 });
 
 test("the scenes not in the work have no contents", async ({ page }) => {
-  // given: a book open in the writing view
+  // given: a work open in the writing view
   await aNewProject(page, "Loose");
-  await aBookInParts(page, { "Part One": ["The Letter"] });
+  await aWorkInParts(page, { "Part One": ["The Letter"] });
   await openTheWritingView(page);
   await expect(tab(page)).toBeVisible();
 
@@ -302,9 +302,9 @@ test("the scenes not in the work have no contents", async ({ page }) => {
 test("a section without a title is named untitled in the contents", async ({
   page,
 }) => {
-  // given: a book with a section without a title
+  // given: a work with a section without a title
   await aNewProject(page, "ContentsUntitled");
-  await aBookShaped(page, [{ title: "" }]);
+  await aWorkShaped(page, [{ title: "" }]);
   await openTheWritingView(page);
 
   // when: the contents are opened

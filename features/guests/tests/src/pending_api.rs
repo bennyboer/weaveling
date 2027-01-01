@@ -22,7 +22,7 @@ fn made(copy: &str) -> Message {
             "version": 1,
             "name": "MADE",
             "copy_name": "For the group",
-            "extent": { "kind": "book" },
+            "extent": { "kind": "work" },
             "open_until": null,
             "deleted_on": null,
         }),

@@ -13,12 +13,12 @@ use tombstones::Tombstones;
 use transactions::Transactions;
 
 use crate::catalog::{
-    BookOutline, KnownBooks, KnownSceneTexts, OutlinedSection, ReadingCopyCatalog,
-    ReadingCopyContents,
+    KnownSceneTexts, KnownWorks, OutlinedSection, ReadingCopyCatalog, ReadingCopyContents,
+    WorkOutline,
 };
 use crate::contents::{Block, Contents, Part};
 use crate::error::ReadingsError;
-use crate::following::BookFollowers;
+use crate::following::WorkFollowers;
 use crate::link::{ProjectLink, SceneLink};
 use crate::reading_copy::{ReadingCopy, ReadingCopyEvent};
 
@@ -38,7 +38,7 @@ pub struct ReadingStores {
     pub events: Arc<dyn EventStore<ReadingCopyEvent>>,
     pub copies: Arc<dyn ReadingCopyCatalog>,
     pub reading_copy_contents: Arc<dyn ReadingCopyContents>,
-    pub followers: Arc<dyn BookFollowers>,
+    pub followers: Arc<dyn WorkFollowers>,
     pub tombstones: Arc<dyn Tombstones>,
     pub transactions: Arc<dyn Transactions>,
     /// Counts the reading copies each account makes, so it waits once it made too many.
@@ -48,7 +48,7 @@ pub struct ReadingStores {
 /// What readings keeps from other features' messages: the outlines, the scenes' texts, the names of accounts,
 /// the guests let in, and access.
 pub struct Remembered {
-    pub books: Arc<dyn KnownBooks>,
+    pub works: Arc<dyn KnownWorks>,
     pub scene_texts: Arc<dyn KnownSceneTexts>,
     pub accounts: AccountParts,
     pub guest_access: Arc<dyn KnownGuestAccess>,
@@ -74,14 +74,14 @@ impl AccountParts {
 
 #[derive(Clone)]
 pub struct ReadingsCore {
-    books: Arc<dyn KnownBooks>,
+    works: Arc<dyn KnownWorks>,
     scene_texts: Arc<dyn KnownSceneTexts>,
     copies: Arc<dyn ReadingCopyCatalog>,
     accounts: AccountParts,
     guest_access: Arc<dyn KnownGuestAccess>,
     reading_copy_contents: Arc<dyn ReadingCopyContents>,
     events: Arc<EventSourcingService<ReadingCopy>>,
-    followers: Arc<dyn BookFollowers>,
+    followers: Arc<dyn WorkFollowers>,
     tombstones: Arc<dyn Tombstones>,
     transactions: Arc<dyn Transactions>,
     access: AccessAuthorizer,
@@ -108,7 +108,7 @@ impl ReadingsCore {
             throttles,
         } = stores;
         let Remembered {
-            books,
+            works,
             scene_texts,
             accounts,
             guest_access,
@@ -116,7 +116,7 @@ impl ReadingsCore {
         } = remembered;
 
         Self {
-            books,
+            works,
             scene_texts,
             copies,
             accounts,
@@ -154,15 +154,15 @@ impl ReadingsCore {
         }
     }
 
-    /// The book as it is written now, put together from its outline and its scenes' text.
+    /// The work as it is written now, put together from its outline and its scenes' text.
     /// It is there only for whoever may read the project.
-    pub async fn live_book(&self, project: &str, agent: &Agent) -> Result<Contents, ReadingsError> {
+    pub async fn live_work(&self, project: &str, agent: &Agent) -> Result<Contents, ReadingsError> {
         self.assert_may_read_project(project, agent).await?;
 
         self.work_as_it_is(ProjectLink::from(project)).await
     }
 
-    /// The book's sections as it is written now, in reading order, without the text of any scene.
+    /// The work's sections as it is written now, in reading order, without the text of any scene.
     /// It is there only for whoever may read the project.
     pub async fn live_outline(
         &self,
@@ -171,7 +171,7 @@ impl ReadingsCore {
     ) -> Result<Vec<OutlinedSection>, ReadingsError> {
         self.assert_may_read_project(project, agent).await?;
 
-        let Some(outline) = self.books.outline_of(&ProjectLink::from(project)).await? else {
+        let Some(outline) = self.works.outline_of(&ProjectLink::from(project)).await? else {
             return Err(ReadingsError::ProjectNotThere);
         };
 
@@ -180,7 +180,7 @@ impl ReadingsCore {
 
     /// The work as it is written now, for whoever already may read it.
     async fn work_as_it_is(&self, project: ProjectLink) -> Result<Contents, ReadingsError> {
-        let Some(outline) = self.books.outline_of(&project).await? else {
+        let Some(outline) = self.works.outline_of(&project).await? else {
             return Err(ReadingsError::ProjectNotThere);
         };
         let outline = self.without_the_trash(outline).await?;
@@ -190,7 +190,7 @@ impl ReadingsCore {
     }
 
     /// The outline without the scenes that lie in the trash, which the outline keeps so they come back to their place.
-    async fn without_the_trash(&self, outline: BookOutline) -> Result<BookOutline, ReadingsError> {
+    async fn without_the_trash(&self, outline: WorkOutline) -> Result<WorkOutline, ReadingsError> {
         let in_the_trash = self
             .scene_texts
             .in_the_trash_among(&outline.scenes())
@@ -228,7 +228,7 @@ impl ReadingsCore {
 }
 
 impl ReadingsCore {
-    /// Whether the agent may follow a project's live book, as they may read it.
+    /// Whether the agent may follow a project's live work, as they may read it.
     pub async fn may_follow(&self, project: &str, agent: &Agent) -> Result<bool, ReadingsError> {
         self.may_read_project(project, agent).await
     }
@@ -238,7 +238,7 @@ impl ReadingsCore {
     }
 
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
-    /// those of deleted scenes, of deleted projects' books, of accounts that left a project, of deleted accounts' names,
+    /// those of deleted scenes, of deleted projects' works, of accounts that left a project, of deleted accounts' names,
     /// and of deleted copies, which guests were let in to.
     /// Forgets whole the reading copies deleted before the time given, at most `at_most` of them,
     /// their events and the mark of when they ended. Tells how many it looked at.
@@ -277,11 +277,11 @@ impl ReadingsCore {
     }
 }
 
-/// Lays the book out in reading order: each section, then the scenes it holds.
-/// A scene whose text is not kept yet is there with no blocks, so whoever follows the book knows it holds it.
+/// Lays the work out in reading order: each section, then the scenes it holds.
+/// A scene whose text is not kept yet is there with no blocks, so whoever follows the work knows it holds it.
 fn put_together(
     project: ProjectLink,
-    outline: BookOutline,
+    outline: WorkOutline,
     mut texts: HashMap<SceneLink, Vec<Block>>,
 ) -> Contents {
     let mut parts = Vec::new();

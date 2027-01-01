@@ -9,7 +9,7 @@ const GUEST: &str = "guest";
 const LOCAL: &str = "local";
 const SYSTEM: &str = "system";
 
-const BOOK: &str = "book";
+const WORK: &str = "work";
 const SECTIONS: &str = "sections";
 const SCENES: &str = "scenes";
 
@@ -40,7 +40,7 @@ pub(crate) fn to_maker_columns(agent: &Agent) -> (&'static str, Option<&str>) {
 /// What a copy holds, as the databases keep it: the kind, and how many sections or scenes.
 pub(crate) fn to_extent_columns(extent: Extent) -> (&'static str, Option<i64>) {
     match extent {
-        Extent::Book => (BOOK, None),
+        Extent::Work => (WORK, None),
         Extent::Sections(count) => (SECTIONS, Some(i64::from(count))),
         Extent::Scenes(count) => (SCENES, Some(i64::from(count))),
     }
@@ -83,7 +83,7 @@ fn to_extent(kind: &str, count: Option<i64>) -> Result<Extent, CatalogError> {
     };
 
     match (kind, count) {
-        (BOOK, None) => Ok(Extent::Book),
+        (WORK, None) => Ok(Extent::Work),
         (SECTIONS, Some(count)) => Ok(Extent::Sections(counted(count)?)),
         (SCENES, Some(count)) => Ok(Extent::Scenes(counted(count)?)),
         (kind, count) => Err(unreadable(format!(

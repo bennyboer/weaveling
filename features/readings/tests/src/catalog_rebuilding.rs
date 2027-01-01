@@ -26,7 +26,7 @@ impl Wired {
             .make_copy(
                 "project_loom",
                 named,
-                &Shared::Book,
+                &Shared::Work,
                 None,
                 None,
                 &Agent::Local,
@@ -49,7 +49,7 @@ impl Wired {
                     name: ReadingCopyName::new(named).expect("a plain name"),
                     made_by: Agent::Local,
                     made_at: clock::at(500),
-                    extent: Extent::Book,
+                    extent: Extent::Work,
                     times: Times {
                         open_until: None,
                         deleted_on: None,

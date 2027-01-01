@@ -1,7 +1,7 @@
 import { test, expect, type BrowserContext, type Locator, type Page } from "./support/test";
 
 import { boardOnServer, cardNamed, corkboard, seenAt, zooming } from "./support/board";
-import { aBookWithScenes } from "./support/book";
+import { aWorkWithScenes } from "./support/work";
 import { anOpenProject, captureIdea, openTheBoard } from "./support/shell";
 import { openTheWritingView, saveState, scene } from "./support/writing";
 
@@ -96,9 +96,9 @@ test("an idea is captured on a phone", async ({ page }) => {
 });
 
 test("a scene is written on a phone", async ({ page }) => {
-  // given: a book open in the writing view on a phone
+  // given: a work open in the writing view on a phone
   await anOpenProject(page, "PhoneWriting");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await openTheWritingView(page);
 
   // when: a scene is tapped and written in

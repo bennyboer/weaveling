@@ -38,7 +38,7 @@ enum WrittenAgent {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum WrittenExtent {
-    Book,
+    Work,
     Sections(u32),
     Scenes(u32),
 }
@@ -78,7 +78,7 @@ fn written_summary(summary: &ReadingCopySummary) -> Written {
         },
         made_at: summary.made_at,
         extent: match summary.extent {
-            Extent::Book => WrittenExtent::Book,
+            Extent::Work => WrittenExtent::Work,
             Extent::Sections(count) => WrittenExtent::Sections(count),
             Extent::Scenes(count) => WrittenExtent::Scenes(count),
         },
@@ -107,7 +107,7 @@ fn read_summary(written: Written) -> Result<ReadingCopySummary, Unreadable> {
         },
         made_at: written.made_at,
         extent: match written.extent {
-            WrittenExtent::Book => Extent::Book,
+            WrittenExtent::Work => Extent::Work,
             WrittenExtent::Sections(count) => Extent::Sections(count),
             WrittenExtent::Scenes(count) => Extent::Scenes(count),
         },

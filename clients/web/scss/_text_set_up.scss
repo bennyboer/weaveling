@@ -11,28 +11,28 @@
   }
 }
 
-:is(.reading-view[data-text-size="small"] .book, .writing[data-text-size="small"]) {
+:is(.reading-view[data-text-size="small"] .work, .writing[data-text-size="small"]) {
   font-size: 1.1rem;
 }
 
-:is(.reading-view[data-text-size="large"] .book, .writing[data-text-size="large"]) {
+:is(.reading-view[data-text-size="large"] .work, .writing[data-text-size="large"]) {
   font-size: 1.45rem;
 }
 
-:is(.reading-view[data-text-size="larger"] .book, .writing[data-text-size="larger"]) {
+:is(.reading-view[data-text-size="larger"] .work, .writing[data-text-size="larger"]) {
   font-size: 1.7rem;
 }
 
-:is(.reading-view[data-font="serif"] .book, .writing[data-font="serif"]) {
+:is(.reading-view[data-font="serif"] .work, .writing[data-font="serif"]) {
   font-family: var(--heading);
   font-weight: 400;
 }
 
-:is(.reading-view[data-line-spacing="tight"] .book, .writing[data-line-spacing="tight"]) {
+:is(.reading-view[data-line-spacing="tight"] .work, .writing[data-line-spacing="tight"]) {
   line-height: 1.4;
 }
 
-:is(.reading-view[data-line-spacing="loose"] .book, .writing[data-line-spacing="loose"]) {
+:is(.reading-view[data-line-spacing="loose"] .work, .writing[data-line-spacing="loose"]) {
   line-height: 1.9;
 }
 

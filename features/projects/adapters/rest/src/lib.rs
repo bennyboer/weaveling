@@ -16,7 +16,7 @@ use projects_contract::{
     RenameProjectRequest, TrashedProjectDTO, refused,
 };
 use projects_core::{
-    InvalidBookLanguage, InvalidProjectDescription, InvalidProjectName, InvalidQuotationMarks,
+    InvalidProjectDescription, InvalidProjectName, InvalidQuotationMarks, InvalidWorkLanguage,
     Project, ProjectError, ProjectsCore, ProjectsError, RawDetails,
 };
 use serving::Problem;
@@ -222,7 +222,7 @@ fn problem_of(refusal: ProjectsError) -> Problem {
             }
         },
         ProjectsError::InvalidLanguage(reason) => match &reason {
-            InvalidBookLanguage::NotATag(tag) => {
+            InvalidWorkLanguage::NotATag(tag) => {
                 Problem::rejected(refused::LANGUAGE_NOT_A_TAG, &reason).with("tag", tag.as_str())
             }
         },

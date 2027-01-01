@@ -6,7 +6,7 @@ use eventsourcing::{Agent, AggregateContext};
 use live::testing::Subscriber;
 use messaging::{Message, RoutingKey};
 use projects_contract::context::PROJECT;
-use readings_catalog::{InMemoryKnownBooks, InMemoryKnownSceneTexts};
+use readings_catalog::{InMemoryKnownSceneTexts, InMemoryKnownWorks};
 use readings_core::{Block, Run, SceneLink, SectionLink, ToldSection};
 use scenes_contract::{BlockDTO, MarksDTO, RunDTO, SceneTextStateDTO, TEXT_STATE_CHANGED};
 use serde_json::{Value, json};
@@ -21,11 +21,11 @@ struct Followed {
     _server: TestServer,
 }
 
-/// The readings keeping the books they hear of, and a reader following the loom's.
-async fn a_book_followed() -> Followed {
+/// The readings keeping the works they hear of, and a reader following the loom's.
+async fn a_work_followed() -> Followed {
     let sample = Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))));
     let wired = Bench {
-        books: Arc::new(InMemoryKnownBooks::new(sample.tombstones.clone())),
+        works: Arc::new(InMemoryKnownWorks::new(sample.tombstones.clone())),
         scene_texts: Arc::new(InMemoryKnownSceneTexts::new(sample.tombstones.clone())),
         ..sample
     }
@@ -34,9 +34,9 @@ async fn a_book_followed() -> Followed {
     let server = wired.socket_as(Agent::Local);
     let mut reader = Subscriber::on(&server).await;
     reader
-        .subscribe("book", "readings", &[("project", THE_LOOM)])
+        .subscribe("work", "readings", &[("project", THE_LOOM)])
         .await;
-    reader.following("book").await;
+    reader.following("work").await;
 
     Followed {
         wired,
@@ -84,11 +84,11 @@ fn saying(words: &str) -> Value {
 }
 
 #[tokio::test]
-async fn the_text_of_a_scene_kept_is_told_to_whoever_follows_its_book() {
-    // given: a reader following the book
-    let mut followed = a_book_followed().await;
+async fn the_text_of_a_scene_kept_is_told_to_whoever_follows_its_work() {
+    // given: a reader following the work
+    let mut followed = a_work_followed().await;
 
-    // when: a scene of the book is told its text
+    // when: a scene of the work is told its text
     followed
         .hears(settled(THE_LOOM, "scene_harbour", "The boats came in.", 1))
         .await;
@@ -101,9 +101,9 @@ async fn the_text_of_a_scene_kept_is_told_to_whoever_follows_its_book() {
 }
 
 #[tokio::test]
-async fn the_sections_and_title_of_the_book_kept_are_told_to_whoever_follows_it() {
-    // given: a reader following the book
-    let mut followed = a_book_followed().await;
+async fn the_sections_and_title_of_the_work_kept_are_told_to_whoever_follows_it() {
+    // given: a reader following the work
+    let mut followed = a_work_followed().await;
 
     // when: its sections are kept, a part under a chapter, and then its title
     followed
@@ -133,7 +133,7 @@ async fn the_sections_and_title_of_the_book_kept_are_told_to_whoever_follows_it(
     followed
         .wired
         .readings
-        .remember_book_title(None, THE_LOOM, "The Loom", 1)
+        .remember_work_title(None, THE_LOOM, "The Loom", 1)
         .await
         .expect("keeping the title should succeed");
 
@@ -152,9 +152,9 @@ async fn the_sections_and_title_of_the_book_kept_are_told_to_whoever_follows_it(
 }
 
 #[tokio::test]
-async fn the_sections_without_a_scene_put_in_the_trash_are_told_to_whoever_follows_the_book() {
-    // given: a reader following a book whose section holds two scenes
-    let mut followed = a_book_followed().await;
+async fn the_sections_without_a_scene_put_in_the_trash_are_told_to_whoever_follows_the_work() {
+    // given: a reader following a work whose section holds two scenes
+    let mut followed = a_work_followed().await;
     followed
         .wired
         .readings
@@ -195,8 +195,8 @@ async fn the_sections_without_a_scene_put_in_the_trash_are_told_to_whoever_follo
 
 #[tokio::test]
 async fn a_restored_scene_is_told_back_in_its_place_with_its_text() {
-    // given: a reader following a book whose scene with a text lies in the trash
-    let mut followed = a_book_followed().await;
+    // given: a reader following a work whose scene with a text lies in the trash
+    let mut followed = a_work_followed().await;
     followed
         .wired
         .readings
@@ -249,8 +249,8 @@ async fn a_restored_scene_is_told_back_in_its_place_with_its_text() {
 
 #[tokio::test]
 async fn a_scene_in_the_trash_tells_neither_its_text_nor_a_late_trashing() {
-    // given: a reader following a book with two scenes, one of them restored
-    let mut followed = a_book_followed().await;
+    // given: a reader following a work with two scenes, one of them restored
+    let mut followed = a_work_followed().await;
     followed
         .wired
         .readings
@@ -303,9 +303,9 @@ async fn a_scene_in_the_trash_tells_neither_its_text_nor_a_late_trashing() {
 }
 
 #[tokio::test]
-async fn a_late_text_and_the_text_of_another_book_are_not_told() {
-    // given: a reader following the book, told a scene's text
-    let mut followed = a_book_followed().await;
+async fn a_late_text_and_the_text_of_another_work_are_not_told() {
+    // given: a reader following the work, told a scene's text
+    let mut followed = a_work_followed().await;
     followed
         .hears(settled(
             THE_LOOM,
@@ -316,7 +316,7 @@ async fn a_late_text_and_the_text_of_another_book_are_not_told() {
         .await;
     followed.told().await;
 
-    // when: an older text of it arrives late, and a scene of another book is told its text
+    // when: an older text of it arrives late, and a scene of another work is told its text
     followed
         .hears(settled(THE_LOOM, "scene_harbour", "The boats came in.", 3))
         .await;
@@ -330,8 +330,8 @@ async fn a_late_text_and_the_text_of_another_book_are_not_told() {
 
 #[tokio::test]
 async fn a_text_whose_project_is_not_named_is_kept_but_told_to_nobody() {
-    // given: a reader following the book
-    let mut followed = a_book_followed().await;
+    // given: a reader following the work
+    let mut followed = a_work_followed().await;
 
     // when: a scene's text is kept without its project
     followed

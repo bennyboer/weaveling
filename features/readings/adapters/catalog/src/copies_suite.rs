@@ -45,7 +45,7 @@ fn a_copy(project: &str, named: &str, made_at: OffsetDateTime) -> ReadingCopySum
         name: ReadingCopyName::new(named).expect("a plain name is fine"),
         made_by: Agent::Account(AccountId::from("account_hedy")),
         made_at,
-        extent: Extent::Book,
+        extent: Extent::Work,
         times: Times {
             open_until: Some(made_at + Duration::days(30)),
             deleted_on: Some(made_at + Duration::days(90)),

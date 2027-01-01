@@ -91,7 +91,7 @@ fn restored(version: u64) -> Message {
 async fn reads(heard: &Wired, account: &str) -> bool {
     match heard
         .readings
-        .live_book(THE_LOOM, &Agent::Account(AccountId::from(account)))
+        .live_work(THE_LOOM, &Agent::Account(AccountId::from(account)))
         .await
     {
         Ok(_) => true,
@@ -132,13 +132,13 @@ async fn the_listeners_hear_who_is_a_member_in_which_role_and_what_is_in_the_tra
 }
 
 #[tokio::test]
-async fn the_book_of_a_project_is_read_by_its_members_alone() {
+async fn the_work_of_a_project_is_read_by_its_members_alone() {
     // given: Ada founding the loom and Bo joining it, as the members told the readings
     let heard = heard().await;
     heard.told(founded("account_ada")).await;
     heard.told(joined(2, "account_bo")).await;
 
-    // expect: Ada and Bo read its book, and Grace does not
+    // expect: Ada and Bo read its work, and Grace does not
     assert!(reads(&heard, "account_ada").await);
     assert!(reads(&heard, "account_bo").await);
     assert!(!reads(&heard, "account_grace").await);
@@ -190,6 +190,6 @@ async fn a_joining_heard_after_the_leaving_that_followed_it_changes_nothing() {
     heard.told(left(4, "account_grace")).await;
     heard.told(joined(3, "account_grace")).await;
 
-    // then: she does not read its book
+    // then: she does not read its work
     assert!(!reads(&heard, "account_grace").await);
 }

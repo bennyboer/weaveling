@@ -784,7 +784,7 @@ fn standing_at(
     })
 }
 
-pub async fn the_first_change_begins_the_book(
+pub async fn the_first_change_begins_the_work(
     tasks: &Committing<'_, impl QuotationRestylingTasks>,
 ) {
     // then: the first change begins
@@ -796,7 +796,7 @@ pub async fn the_first_change_begins_the_book(
     );
 }
 
-pub async fn a_newer_change_takes_the_book_from_an_older_one(
+pub async fn a_newer_change_takes_the_work_from_an_older_one(
     tasks: &Committing<'_, impl QuotationRestylingTasks>,
 ) {
     // given: a begun change
@@ -807,7 +807,7 @@ pub async fn a_newer_change_takes_the_book_from_an_older_one(
     // and: the older one cannot begin again
     assert!(
         !begun(tasks, "project_1", 3, 7).await,
-        "the older change has lost the book for good"
+        "the older change has lost the work for good"
     );
     // and: the newer one stands
     assert_eq!(
@@ -837,10 +837,10 @@ pub async fn the_same_change_begun_again_keeps_how_far_it_got(
     );
 }
 
-pub async fn another_book_is_begun_on_its_own(
+pub async fn another_work_is_begun_on_its_own(
     tasks: &Committing<'_, impl QuotationRestylingTasks>,
 ) {
-    // given: a change begun in one book
+    // given: a change begun in one work
     begun(tasks, "project_1", 5, 7).await;
 
     // then: an older change begins in another
@@ -850,11 +850,11 @@ pub async fn another_book_is_begun_on_its_own(
 pub async fn a_forgotten_task_keeps_no_progress_and_leaves_the_others(
     tasks: &Committing<'_, impl QuotationRestylingTasks>,
 ) {
-    // given: changes begun in two books
+    // given: changes begun in two works
     begun(tasks, "project_1", 3, 7).await;
     begun(tasks, "project_2", 3, 1).await;
 
-    // when: the first book's task is forgotten
+    // when: the first work's task is forgotten
     tasks
         .forget_task(&a_project("project_1"))
         .await
@@ -863,7 +863,7 @@ pub async fn a_forgotten_task_keeps_no_progress_and_leaves_the_others(
     // then: it has no progress and stands nowhere
     assert_eq!(progress(tasks).await, None);
     assert_eq!(standing(tasks, "project_1").await, None);
-    // and: the other book's task stays
+    // and: the other work's task stays
     assert_eq!(
         standing(tasks, "project_2").await,
         standing_at(3, None, false)
@@ -875,10 +875,10 @@ pub async fn a_forgotten_task_keeps_no_progress_and_leaves_the_others(
         .expect("forgetting again should succeed");
 }
 
-pub async fn a_book_never_restyled_has_no_progress(
+pub async fn a_work_never_restyled_has_no_progress(
     tasks: &Committing<'_, impl QuotationRestylingTasks>,
 ) {
-    // then: a book never restyled has no progress
+    // then: a work never restyled has no progress
     assert_eq!(progress(tasks).await, None);
     // and: stands nowhere
     assert_eq!(standing(tasks, "project_1").await, None);
@@ -1136,7 +1136,7 @@ pub async fn a_claim_made_in_a_transaction_that_is_dropped_was_never_made(
     // when: the transaction is dropped
     drop(transaction);
 
-    // then: the book has no progress
+    // then: the work has no progress
     assert_eq!(
         tasks
             .progress(&a_project("project_1"))
@@ -1355,14 +1355,14 @@ macro_rules! conformance_tests {
             $workbench,
             tombstones_are_forgotten_oldest_first_and_at_most_so_many
         );
-        $crate::suite::restyling_case!($workbench, the_first_change_begins_the_book);
-        $crate::suite::restyling_case!($workbench, a_newer_change_takes_the_book_from_an_older_one);
+        $crate::suite::restyling_case!($workbench, the_first_change_begins_the_work);
+        $crate::suite::restyling_case!($workbench, a_newer_change_takes_the_work_from_an_older_one);
         $crate::suite::restyling_case!(
             $workbench,
             the_same_change_begun_again_keeps_how_far_it_got
         );
-        $crate::suite::restyling_case!($workbench, another_book_is_begun_on_its_own);
-        $crate::suite::restyling_case!($workbench, a_book_never_restyled_has_no_progress);
+        $crate::suite::restyling_case!($workbench, another_work_is_begun_on_its_own);
+        $crate::suite::restyling_case!($workbench, a_work_never_restyled_has_no_progress);
         $crate::suite::restyling_case!(
             $workbench,
             a_forgotten_task_keeps_no_progress_and_leaves_the_others

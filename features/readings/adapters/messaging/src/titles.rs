@@ -4,22 +4,22 @@ use projects_contract::{DELETED, ProjectEventDTO, RENAMED, STARTED};
 use readings_core::ReadingsCore;
 use transactions::Transaction;
 
-pub struct KeepBookTitlesListener {
+pub struct KeepWorkTitlesListener {
     readings: ReadingsCore,
 }
 
-impl KeepBookTitlesListener {
+impl KeepWorkTitlesListener {
     pub fn new(readings: ReadingsCore) -> Self {
         Self { readings }
     }
 }
 
 #[async_trait::async_trait]
-impl KeptHandler for KeepBookTitlesListener {
-    const NAME: &'static str = "readings-keep-book-titles";
+impl KeptHandler for KeepWorkTitlesListener {
+    const NAME: &'static str = "readings-keep-work-titles";
     const LISTENS_TO: &'static [&'static str] = &[STARTED, RENAMED, DELETED];
 
-    /// Keeps the project's name as its book's title, or forgets the book once the project is deleted.
+    /// Keeps the project's name as its work's title, or forgets the work once the project is deleted.
     async fn take_in(
         &self,
         transaction: &mut Transaction,
@@ -31,11 +31,11 @@ impl KeptHandler for KeepBookTitlesListener {
         match told.event.body {
             ProjectEventDTO::Started { name } | ProjectEventDTO::Renamed { name } => Ok(self
                 .readings
-                .remember_book_title(Some(transaction), project, &name, told.aggregate.version)
+                .remember_work_title(Some(transaction), project, &name, told.aggregate.version)
                 .await?),
             ProjectEventDTO::Deleted => Ok(self
                 .readings
-                .forget_book(Some(transaction), project, message.occurred_at)
+                .forget_work(Some(transaction), project, message.occurred_at)
                 .await?),
             ProjectEventDTO::DetailsChanged { .. }
             | ProjectEventDTO::QuotationChanged { .. }

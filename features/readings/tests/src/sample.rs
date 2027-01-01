@@ -2,18 +2,18 @@ use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
 use readings_core::{
-    Block, BookOutline, CatalogError, KnownBooks, KnownSceneTexts, Marks, OutlinedSection,
-    ProjectLink, Run, SceneLink, SectionLink,
+    Block, CatalogError, KnownSceneTexts, KnownWorks, Marks, OutlinedSection, ProjectLink, Run,
+    SceneLink, SectionLink, WorkOutline,
 };
 use time::OffsetDateTime;
 use transactions::Transaction;
 
-/// The same small book for every project, for cases about something other than how the book is kept.
+/// The same small work for every project, for cases about something other than how the work is kept.
 /// It keeps nothing it is told.
-pub struct SampleBook;
+pub struct SampleWork;
 
 #[async_trait]
-impl KnownBooks for SampleBook {
+impl KnownWorks for SampleWork {
     async fn keep_outline(
         &self,
         _transaction: &mut Transaction,
@@ -44,7 +44,7 @@ impl KnownBooks for SampleBook {
         Ok(false)
     }
 
-    async fn forget_book(
+    async fn forget_work(
         &self,
         _transaction: &mut Transaction,
         _project: &ProjectLink,
@@ -56,8 +56,8 @@ impl KnownBooks for SampleBook {
     async fn outline_of(
         &self,
         _project: &ProjectLink,
-    ) -> Result<Option<BookOutline>, CatalogError> {
-        Ok(Some(BookOutline {
+    ) -> Result<Option<WorkOutline>, CatalogError> {
+        Ok(Some(WorkOutline {
             title: "The Loom".to_owned(),
             language: None,
             sections: vec![
@@ -82,7 +82,7 @@ impl KnownBooks for SampleBook {
 }
 
 #[async_trait]
-impl KnownSceneTexts for SampleBook {
+impl KnownSceneTexts for SampleWork {
     async fn keep(
         &self,
         _transaction: &mut Transaction,

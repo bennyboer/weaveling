@@ -13,7 +13,7 @@ use crate::speech;
 /// The three things that can be shared, each a card to choose.
 pub(crate) fn what_to_share(what: RwSignal<What>) -> impl IntoView {
     let options = [
-        ("share-whole", "share-whole-hint", What::Book),
+        ("share-whole", "share-whole-hint", What::Work),
         ("share-sections", "share-sections-hint", What::Sections),
         ("share-scenes", "share-scenes-hint", What::Scenes),
     ];

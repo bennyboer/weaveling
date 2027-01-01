@@ -1,15 +1,15 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookShaped, aBookWithScenes } from "./support/book";
+import { aWorkShaped, aWorkWithScenes } from "./support/work";
 import { aLooseScene, aNewProject, API } from "./support/shell";
-import { aBookInTheWritingView, addHere, asked, flow, gapBelow, heading, label, menuItem, offered, openTheWritingView, savedTitles, scene, sceneActions, sceneOnServer, sectionActions, shown, theBook, titled } from "./support/writing";
+import { aWorkInTheWritingView, addHere, asked, flow, gapBelow, heading, label, menuItem, offered, openTheWritingView, savedTitles, scene, sceneActions, sceneOnServer, sectionActions, shown, theWork, titled } from "./support/writing";
 
 test("a scene's title stands in the margin, level with the scene", async ({
   page,
 }) => {
   // given: a named scene
   await aNewProject(page, "Margin");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   await titled(page, scenes["Part One"][0], "The arrival");
   // when: the writing view is opened
   await openTheWritingView(page);
@@ -31,7 +31,7 @@ test("an untitled scene shows its opening words, and they follow the writing", a
   page,
 }) => {
   // given: an untitled scene open in the writing view
-  const scenes = await aBookInTheWritingView(page, "Opening", { "Part One": 1 });
+  const scenes = await aWorkInTheWritingView(page, "Opening", { "Part One": 1 });
   // then: the margin shows nothing for it
   const shown = label(page, scenes["Part One"][0]);
   await expect(shown).toHaveText("");
@@ -58,7 +58,7 @@ test("on a narrow window the margin folds above its scene", async ({
   await page.setViewportSize({ width: 800, height: 900 });
   // and: a named scene
   await aNewProject(page, "Narrow");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   await titled(page, scenes["Part One"][0], "The arrival");
   // when: the writing view is opened
   await openTheWritingView(page);
@@ -74,7 +74,7 @@ test("on a narrow window the margin folds above its scene", async ({
 test("a scene's title in the margin is only to be read", async ({ page }) => {
   // given: a named scene open in the writing view
   await aNewProject(page, "ReadOnly");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   await titled(page, scenes["Part One"][0], "The arrival");
   await openTheWritingView(page);
 
@@ -95,7 +95,7 @@ test("a scene is renamed from its menu, right where its title stands", async ({
 }) => {
   // given: a named scene open in the writing view
   await aNewProject(page, "Renaming");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const [arrival] = scenes["Part One"];
   await titled(page, arrival, "The arrival");
   await openTheWritingView(page);
@@ -124,7 +124,7 @@ test("a scene is renamed from its menu, right where its title stands", async ({
 test("Escape leaves a scene's title as it was", async ({ page }) => {
   // given: a named scene open in the writing view
   await aNewProject(page, "KeepTitle");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const [arrival] = scenes["Part One"];
   await titled(page, arrival, "The arrival");
   await openTheWritingView(page);
@@ -148,9 +148,9 @@ test("Escape leaves a scene's title as it was", async ({ page }) => {
 test("a scene taken out of the work leaves the flow but is kept", async ({
   page,
 }) => {
-  // given: a book of two scenes open in the writing view
+  // given: a work of two scenes open in the writing view
   await aNewProject(page, "TakeOut");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await openTheWritingView(page);
   await expect(scene(page, first)).toBeVisible();
@@ -162,9 +162,9 @@ test("a scene taken out of the work leaves the flow but is kept", async ({
   // then: it leaves the flow
   await expect(scene(page, first)).toHaveCount(0);
   await expect(scene(page, second)).toBeVisible();
-  // and: the book is saved without it
+  // and: the work is saved without it
   await expect
-    .poll(() => theBook(page), {
+    .poll(() => theWork(page), {
       message: "the flow lets go of the scene before the server has it out",
     })
     .toEqual([["Part One", [second]]]);
@@ -175,7 +175,7 @@ test("a scene taken out of the work leaves the flow but is kept", async ({
 test("deleting a scene asks nothing and tells it went into the trash", async ({ page }) => {
   // given: a named scene open in the writing view
   await aNewProject(page, "DeleteTold");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const [only] = scenes["Part One"];
   await titled(page, only, "The arrival");
   await openTheWritingView(page);
@@ -206,10 +206,10 @@ const scenesInTheFlow = (page: Page) =>
     .locator("[data-scene]")
     .evaluateAll((shown) => [...new Set(shown.map((one) => one.getAttribute("data-scene")))]);
 
-test("a deleted scene goes from the book into the trash", async ({ page }) => {
-  // given: a book of two scenes open in the writing view
+test("a deleted scene goes from the work into the trash", async ({ page }) => {
+  // given: a work of two scenes open in the writing view
   await aNewProject(page, "DeleteScene");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await openTheWritingView(page);
   await expect(scene(page, first)).toBeVisible();
@@ -218,11 +218,11 @@ test("a deleted scene goes from the book into the trash", async ({ page }) => {
   await sceneActions(page, first).click();
   await menuItem(page, "Delete scene").click();
 
-  // then: it is gone from the book
+  // then: it is gone from the work
   await expect(scene(page, first)).toHaveCount(0);
   await expect(scene(page, second)).toBeVisible();
   // and: the outline keeps its place
-  expect(await theBook(page)).toEqual([["Part One", [first, second]]]);
+  expect(await theWork(page)).toEqual([["Part One", [first, second]]]);
   // and: a toast says it went into the trash
   await expect(page.locator(".toast.info")).toContainText(
     "went into the trash. You can restore it there for 30 days.",
@@ -234,9 +234,9 @@ test("a deleted scene goes from the book into the trash", async ({ page }) => {
 });
 
 test("a deleted scene comes back in its place with the toast's Undo", async ({ page }) => {
-  // given: a book of three scenes open in the writing view
+  // given: a work of three scenes open in the writing view
   await aNewProject(page, "DeleteUndone");
-  const scenes = await aBookWithScenes(page, { "Part One": 3 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 3 });
   const [first, second, third] = scenes["Part One"];
   await openTheWritingView(page);
   await expect(scene(page, second)).toBeVisible();
@@ -256,13 +256,13 @@ test("a deleted scene comes back in its place with the toast's Undo", async ({ p
     .poll(async () => (await sceneOnServer(page, second)).status())
     .toBe(200);
   // and: in its place in the outline
-  expect(await theBook(page)).toEqual([["Part One", [first, second, third]]]);
+  expect(await theWork(page)).toEqual([["Part One", [first, second, third]]]);
 });
 
 test("a scene in the trash stays out of the flow after a reload", async ({ page }) => {
-  // given: a book of two scenes open in the writing view
+  // given: a work of two scenes open in the writing view
   await aNewProject(page, "DeleteReloaded");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await openTheWritingView(page);
   await expect(scene(page, first)).toBeVisible();
@@ -284,7 +284,7 @@ test("a scene in the trash stays out of the flow after a reload", async ({ page 
 test("an empty section is removed at once", async ({ page }) => {
   // given: two empty sections open in the writing view
   await aNewProject(page, "RemoveEmpty");
-  await aBookShaped(page, [
+  await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
   ]);
@@ -306,7 +306,7 @@ test("removing a section that holds scenes asks first, and keeps the scenes", as
 }) => {
   // given: two sections with a scene each, open in the writing view
   await aNewProject(page, "RemoveHolding");
-  const scenes = await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 });
   const [kept] = scenes["Part Two"];
   await openTheWritingView(page);
   await expect(scene(page, kept)).toBeVisible();
@@ -319,7 +319,7 @@ test("removing a section that holds scenes asks first, and keeps the scenes", as
   // when: it is removed
   await asked(page).getByRole("button", { name: "Remove" }).click();
 
-  // then: it and its scene leave the book
+  // then: it and its scene leave the work
   await expect(heading(page, "Part Two")).toHaveCount(0);
   await expect(scene(page, kept)).toHaveCount(0);
   expect(await savedTitles(page)).toEqual(["Part One"]);
@@ -332,7 +332,7 @@ test("a margin menu closes on Escape and on a click elsewhere", async ({
 }) => {
   // given: a scene open in the writing view
   await aNewProject(page, "MenuCloses");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const [only] = scenes["Part One"];
   await openTheWritingView(page);
 
@@ -360,7 +360,7 @@ test("Shift+Tab from a scene goes back to its heading, past the margin", async (
   page,
 }) => {
   // given: a scene open in the writing view
-  const scenes = await aBookInTheWritingView(page, "TabBack", { "Part One": 1 });
+  const scenes = await aWorkInTheWritingView(page, "TabBack", { "Part One": 1 });
 
   // when: Shift+Tab is pressed in it
   await scene(page, scenes["Part One"][0]).click();
@@ -375,7 +375,7 @@ test("Shift+F10 opens the menu of the scene being written, and Escape goes back 
 }) => {
   // given: a scene open in the writing view
   await aNewProject(page, "MenuKeys");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const [only] = scenes["Part One"];
   await openTheWritingView(page);
 
@@ -401,7 +401,7 @@ test("the scene's and the section's menu buttons name Shift+F10, the add menus d
 }) => {
   // given: a scene open in the writing view
   await aNewProject(page, "MenuNamesItsKey");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const [only] = scenes["Part One"];
   await openTheWritingView(page);
 
@@ -429,7 +429,7 @@ test("the scene's and the section's menu buttons name Shift+F10, the add menus d
 test("Shift+F10 in a heading opens its section's menu", async ({ page }) => {
   // given: a section open in the writing view
   await aNewProject(page, "HeadingKeys");
-  await aBookShaped(page, [{ title: "Part One" }]);
+  await aWorkShaped(page, [{ title: "Part One" }]);
   await openTheWritingView(page);
 
   // when: Shift+F10 is pressed in its heading
@@ -445,7 +445,7 @@ test("a scene renamed from the keyboard hands the cursor back to the scene", asy
 }) => {
   // given: a scene open in the writing view
   await aNewProject(page, "RenameKeys");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const [only] = scenes["Part One"];
   await openTheWritingView(page);
 
@@ -465,7 +465,7 @@ test("a scene renamed from the keyboard hands the cursor back to the scene", asy
 test("the margin lines up with the letters beside it", async ({ page }) => {
   // given: nested sections and a named scene being written in
   await aNewProject(page, "LinedUp");
-  const { outline, ids } = await aBookShaped(page, [
+  const { outline, ids } = await aWorkShaped(page, [
     { title: "Einleitung" },
     { title: "Kapitel eins", under: "Einleitung" },
     { title: "Die Ankunft", under: "Kapitel eins" },
@@ -485,7 +485,7 @@ test("the margin lines up with the letters beside it", async ({ page }) => {
   await page.keyboard.type("Hier ist Text");
 
   // when: the margin and the text beside it are measured
-  const measured = await flow(page).evaluate(async (book) => {
+  const measured = await flow(page).evaluate(async (work) => {
     await document.fonts.ready;
     const pen = document.createElement("canvas").getContext("2d")!;
     const letters = (shown: Element) => {
@@ -518,13 +518,13 @@ test("the margin lines up with the letters beside it", async ({ page }) => {
     };
 
     return {
-      headings: [...book.querySelectorAll(".heading-row")].map((row) => ({
+      headings: [...work.querySelectorAll(".heading-row")].map((row) => ({
         capitals: letters(row.querySelector(".heading")!).capitals,
         button: middle(row.querySelector(".menu-button")!),
         bar: bar(row.querySelector(".heading")!),
       })),
       scene: (() => {
-        const row = book.querySelector(".scene-row")!;
+        const row = work.querySelector(".scene-row")!;
         const prose = letters(row.querySelector(".ProseMirror p")!);
 
         return {
@@ -564,7 +564,7 @@ test("an open margin menu lies above the titles beside the scenes", async ({
 }) => {
   // given: a scene with a long title open in the writing view
   await aNewProject(page, "OnTop");
-  const scenes = await aBookWithScenes(page, { Einleitung: 1 });
+  const scenes = await aWorkWithScenes(page, { Einleitung: 1 });
   const [only] = scenes["Einleitung"];
   await titled(page, only, "A title long enough to reach under the menu");
   await openTheWritingView(page);
@@ -598,7 +598,7 @@ test("the writing view's dialogs speak in the same type as every other dialog", 
   page,
 }) => {
   // given: a section with a scene open in the writing view
-  await aBookInTheWritingView(page, "SameType", { "Part One": 1 });
+  await aWorkInTheWritingView(page, "SameType", { "Part One": 1 });
 
   // when: removing the section is asked
   await sectionActions(page, "Part One").click();
@@ -617,7 +617,7 @@ test("the writing view's dialogs speak in the same type as every other dialog", 
 
     return { size: style.fontSize, weight: style.fontWeight };
   });
-  expect(type, "a dialog is not part of the book's text").toEqual(everywhere);
+  expect(type, "a dialog is not part of the work's text").toEqual(everywhere);
 });
 
 test("on a phone, the menu of a place to add opens where it can be seen", async ({
@@ -625,7 +625,7 @@ test("on a phone, the menu of a place to add opens where it can be seen", async 
 }) => {
   // given: a scene open in the writing view on a phone
   await page.setViewportSize({ width: 375, height: 700 });
-  const scenes = await aBookInTheWritingView(page, "PhoneMenu", { "Part One": 1 });
+  const scenes = await aWorkInTheWritingView(page, "PhoneMenu", { "Part One": 1 });
 
   // when: something is to be added below it
   await addHere(gapBelow(page, scenes["Part One"][0])).click();

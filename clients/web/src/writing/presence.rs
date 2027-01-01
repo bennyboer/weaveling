@@ -13,7 +13,7 @@ use crate::scenes::model::SceneId;
 use crate::shared::components::avatar;
 use crate::speech;
 
-/// Who else is writing in which scene of the book.
+/// Who else is writing in which scene of the work.
 /// Each scene's editor tells which accounts have their cursor in it.
 /// The account viewing is left out, and an account in several tabs counts once.
 /// The members of the project give each account its name, picture and tint.

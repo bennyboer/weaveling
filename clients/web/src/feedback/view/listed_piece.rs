@@ -91,7 +91,7 @@ impl ListedPiece {
                     piece,
                     project,
                     self.shown_in.copies,
-                    self.shown_in.chosen.book,
+                    self.shown_in.chosen.work,
                 )
             })
         });

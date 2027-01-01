@@ -10,7 +10,7 @@ use transactions::{Failure, LostRace};
 use trash_keeping::TrashError;
 
 use crate::catalog::CatalogError;
-use crate::details::{InvalidBookLanguage, InvalidProjectDescription, InvalidQuotationMarks};
+use crate::details::{InvalidProjectDescription, InvalidQuotationMarks, InvalidWorkLanguage};
 use crate::name::InvalidProjectName;
 use crate::project::ProjectError;
 
@@ -21,7 +21,7 @@ pub enum ProjectsError {
     #[error(transparent)]
     InvalidName(#[from] InvalidProjectName),
     #[error(transparent)]
-    InvalidLanguage(#[from] InvalidBookLanguage),
+    InvalidLanguage(#[from] InvalidWorkLanguage),
     #[error(transparent)]
     InvalidQuotation(#[from] InvalidQuotationMarks),
     #[error(transparent)]

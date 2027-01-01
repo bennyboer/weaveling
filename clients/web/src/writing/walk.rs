@@ -41,7 +41,7 @@ impl Spot {
     }
 }
 
-/// What the walk goes through: the book's structure, its loose scenes and the side shown,
+/// What the walk goes through: the work's structure, its loose scenes and the side shown,
 /// the viewport the scenes are drawn in, and the editors of the scenes drawn.
 #[derive(Clone, Copy)]
 pub struct WalkedThrough {
@@ -159,7 +159,7 @@ impl Walk {
 
     fn reading_order(self) -> Vec<Stop> {
         match self.side {
-            Side::Book => {
+            Side::Work => {
                 untrack(|| self.structure.read(stops_in_reading_order)).unwrap_or_default()
             }
             Side::Loose => self
@@ -276,7 +276,7 @@ mod tests {
         }
     }
 
-    fn a_book() -> Outline {
+    fn a_work() -> Outline {
         Outline {
             id: OutlineId::from("outline_1".to_owned()),
             version: 1,
@@ -304,7 +304,7 @@ mod tests {
     fn the_cursor_walks_each_heading_before_the_scenes_under_it() {
         // expect: each heading, then its scenes or else a line to begin one, then the sections inside it
         assert_eq!(
-            stops_in_reading_order(&a_book()),
+            stops_in_reading_order(&a_work()),
             vec![
                 heading("part_1"),
                 scene("scene_1"),
@@ -319,8 +319,8 @@ mod tests {
 
     #[test]
     fn a_section_with_no_scenes_offers_a_line_to_begin_one() {
-        // given: the stops of a book with an empty section
-        let read = stops_in_reading_order(&a_book());
+        // given: the stops of a work with an empty section
+        let read = stops_in_reading_order(&a_work());
 
         // then: the empty section's heading follows the scene before it
         assert_eq!(

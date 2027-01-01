@@ -28,8 +28,8 @@ use crate::writing::side::Side;
 use crate::writing::viewport::SCENE_PLACE;
 use crate::writing::walk::Stop;
 
-/// The article the book or the loose scenes are written in, set up as the author keeps it.
-pub(super) fn book_view(
+/// The article the work or the loose scenes are written in, set up as the author keeps it.
+pub(super) fn work_view(
     project: StoredValue<String>,
     open_project: OpenProject,
     choosing_by_dragging: StoredValue<bool>,
@@ -41,7 +41,7 @@ pub(super) fn book_view(
 
     html::article()
         .class("writing")
-        .attr("aria-label", speech::said("book"))
+        .attr("aria-label", speech::said("work"))
         .style(("--empty-scene", move || {
             as_css_text(&speech::say("scene-invitation"))
         }))
@@ -70,9 +70,9 @@ pub(super) fn book_view(
                     .then(|| side_switch(project.get_value(), desk))
             },
             move || match side {
-                Side::Book => (
+                Side::Work => (
                     unshaped.get().then(|| new_heading::first_heading(desk)),
-                    open.get().then(|| book(desk)),
+                    open.get().then(|| work(desk)),
                 )
                     .into_any(),
                 Side::Loose => open.get().then(|| loose_side(desk)).into_any(),
@@ -80,12 +80,12 @@ pub(super) fn book_view(
         ))
 }
 
-/// Something in the book took the focus: the offer to go back is let go, and what is written in is followed.
+/// Something in the work took the focus: the offer to go back is let go, and what is written in is followed.
 fn focused(event: &FocusEvent, choosing_by_dragging: StoredValue<bool>, desk: WritingDesk) {
     desk.left_off.let_go_of_the_offer();
-    if !is_the_book_itself(event) {
+    if !is_the_work_itself(event) {
         match choosing_by_dragging.get_value() {
-            true => crate::writing::choosing::hand_the_keys_to_the_book(),
+            true => crate::writing::choosing::hand_the_keys_to_the_work(),
             false => desk.choosing.let_go(),
         }
     }
@@ -103,7 +103,7 @@ fn focused(event: &FocusEvent, choosing_by_dragging: StoredValue<bool>, desk: Wr
     }
 }
 
-fn is_the_book_itself(event: &FocusEvent) -> bool {
+fn is_the_work_itself(event: &FocusEvent) -> bool {
     event
         .target()
         .and_then(|target| target.dyn_into::<Element>().ok())
@@ -143,12 +143,12 @@ fn section_around(event: &FocusEvent) -> Option<SectionId> {
         .map(SectionId::from)
 }
 
-fn book(desk: WritingDesk) -> impl IntoView {
+fn work(desk: WritingDesk) -> impl IntoView {
     let ends_in_a_scene = Memo::new(move |_| desk.structure.ends_in_a_scene());
     let begun = Memo::new(move |_| desk.structure.last_section().is_some());
 
     view! {
-        {move || begun.get().then(|| menus::book_edge(Edge::Start, desk))}
+        {move || begun.get().then(|| menus::work_edge(Edge::Start, desk))}
         <For
             each=move || desk.structure.sections()
             key=|(_, section)| section.section.clone()
@@ -156,12 +156,12 @@ fn book(desk: WritingDesk) -> impl IntoView {
         >
             {section_in_flow(section, desk)}
         </For>
-        {move || (begun.get() && !ends_in_a_scene.get()).then(|| menus::book_edge(Edge::End, desk))}
+        {move || (begun.get() && !ends_in_a_scene.get()).then(|| menus::work_edge(Edge::End, desk))}
     }
 }
 
 fn side_switch(project: String, desk: WritingDesk) -> impl IntoView {
-    let book = route::writing(&project);
+    let work = route::writing(&project);
     let elsewhere = route::loose_scenes(&project);
     let loose = Memo::new(move |_| desk.loose.in_order().len());
 
@@ -170,8 +170,8 @@ fn side_switch(project: String, desk: WritingDesk) -> impl IntoView {
         .attr("aria-label", speech::said("writing-sides"))
         .child((
             view! {
-                <A href=book exact=true>
-                    {speech::said("writing-side-book")}
+                <A href=work exact=true>
+                    {speech::said("writing-side-work")}
                 </A>
             },
             view! {

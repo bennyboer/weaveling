@@ -71,7 +71,7 @@ mod tests {
         // when: it is written as kept
         let kept = to_column(&blocks);
 
-        // then: it names only what it has, so a book's worth of plain text stays small
+        // then: it names only what it has, so a work's worth of plain text stays small
         assert_eq!(
             kept,
             r#"[{"kind":"paragraph","runs":[{"kind":"text","text":"The boats came in.","marks":{}}]}]"#

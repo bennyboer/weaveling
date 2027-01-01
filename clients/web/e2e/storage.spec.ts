@@ -375,7 +375,7 @@ test("an upload a reading copy shows names the copy and when it is deleted, a li
             maker: "Ada Lovelace",
             made_by_you: true,
             made_at: "2026-11-20T10:00:00Z",
-            extent: { kind: "book" },
+            extent: { kind: "work" },
             open_until: "2026-12-20T00:00:00Z",
             deleted_on: "2027-02-14T00:00:00Z",
             open: true,

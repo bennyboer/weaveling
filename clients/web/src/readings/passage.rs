@@ -176,7 +176,7 @@ fn selected() -> Option<Offer> {
         .closest("[data-block]")
         .ok()??;
     let scene = block.closest("[data-scene]").ok()??;
-    let book = block.closest(".book").ok()??;
+    let work = block.closest(".work").ok()??;
 
     let cut = range.clone_range();
     let block_node: &Node = block.as_ref();
@@ -200,7 +200,7 @@ fn selected() -> Option<Offer> {
     let to = from + quote.chars().count();
 
     let shown = last_line_of(&cut)?;
-    let within = book.get_bounding_client_rect();
+    let within = work.get_bounding_client_rect();
 
     Some(Offer {
         place: ReadingCopyPlace::Passage {

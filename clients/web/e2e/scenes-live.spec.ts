@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookShaped, aBookWithScenes } from "./support/book";
+import { aWorkShaped, aWorkWithScenes } from "./support/work";
 import {
   aLooseScene,
   aNewProject,
@@ -82,7 +82,7 @@ test("a scene another author renames is renamed in the margin without asking aga
 }) => {
   // given: a scene in the work, open in the writing view
   await aNewProject(page, "MarginLive");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await titled(page, first, "The arrival");
   // and: how often the scenes are asked for kept
   const asks = scenesAskedFor(page);
@@ -104,9 +104,9 @@ test("the opening of a scene whose text is not here follows what is written else
 }) => {
   // given: one scene whose text is not here
   const held = await holdingBackTheTextOfOneScene(page);
-  // and: the book open in the writing view
+  // and: the work open in the writing view
   await aNewProject(page, "OpeningLive");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   held.scene = first;
   await openTheWritingView(page);
 
@@ -121,12 +121,12 @@ test("the opening of a scene whose text is not here follows what is written else
   await expect(label(page, first)).toContainText("The loom stood silent", { timeout: 10_000 });
 });
 
-test("a scene another author makes outside the book is offered on the other side", async ({
+test("a scene another author makes outside the work is offered on the other side", async ({
   page,
 }) => {
-  // given: a book open in the writing view, with no scenes outside it
+  // given: a work open in the writing view, with no scenes outside it
   await aNewProject(page, "LooseLive");
-  await aBookWithScenes(page, { "Part One": 1 });
+  await aWorkWithScenes(page, { "Part One": 1 });
   // and: how often the scenes are asked for kept
   const asks = scenesAskedFor(page);
   await openTheWritingView(page);
@@ -134,7 +134,7 @@ test("a scene another author makes outside the book is offered on the other side
   await expect(flow(page).locator(".scene")).toHaveCount(1);
   await expect(sides(page)).toHaveCount(0);
 
-  // when: another author makes a scene outside the book
+  // when: another author makes a scene outside the work
   await aLooseScene(page);
 
   // then: the other side offers it
@@ -148,7 +148,7 @@ test("an opening told for the scene being written here does not stand over it", 
   const stand = await standingInForTheScenesSocket(page);
   // and: a scene being written here
   await aNewProject(page, "OpeningHere");
-  const [first, second] = (await aBookWithScenes(page, { "Part One": 2 }))["Part One"];
+  const [first, second] = (await aWorkWithScenes(page, { "Part One": 2 }))["Part One"];
   await openTheWritingView(page);
   await scene(page, first).click();
   await page.keyboard.type("Written here");
@@ -174,7 +174,7 @@ test("a title told while my own rename is on its way does not undo it", async ({
   const stand = await standingInForTheScenesSocket(page);
   // and: a named scene open in the writing view
   await aNewProject(page, "RenameInFlight");
-  const [first, second] = (await aBookWithScenes(page, { "Part One": 2 }))["Part One"];
+  const [first, second] = (await aWorkWithScenes(page, { "Part One": 2 }))["Part One"];
   await titled(page, first, "The arrival");
   await openTheWritingView(page);
   await expect(label(page, first)).toHaveText("The arrival");
@@ -220,10 +220,10 @@ test("a title told while my own rename is on its way does not undo it", async ({
 
 test("scenes answered after newer ones were told keep the newer ones and take in the rest", async ({ page }) => {
   // given: scenes whose news is told by the test
-  // and: a book of two scenes
+  // and: a work of two scenes
   const stand = await standingInForTheScenesSocket(page);
   await aNewProject(page, "ScenesOvertaken");
-  const [first, second] = (await aBookWithScenes(page, { "Part One": 2 }))["Part One"];
+  const [first, second] = (await aWorkWithScenes(page, { "Part One": 2 }))["Part One"];
   // and: the scenes held back while they are asked for
   let release = () => {};
   const asked = new Promise<void>((resolve) => {
@@ -270,9 +270,9 @@ test("scenes answered after newer ones were told keep the newer ones and take in
 test("scenes asked for twice close together keep the later answer, whichever comes last", async ({ page }) => {
   // given: scenes whose following the test tells
   const live = await routingLive(page, { withheld: ["scenes"] });
-  // and: a book of one scene
+  // and: a work of one scene
   await aNewProject(page, "ScenesAskedTwice");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   // and: the first asking for the scenes answered late, with what it read early
   let release = () => {};
   const held = new Promise<void>((resolve) => {
@@ -317,7 +317,7 @@ test("a scene written here and then let go takes in the openings it is told agai
   const stand = await standingInForTheScenesSocket(page);
   // and: a scene written here and let go
   await aNewProject(page, "OpeningLetGo");
-  const scenes = (await aBookWithScenes(page, { "Part One": 60 }))["Part One"];
+  const scenes = (await aWorkWithScenes(page, { "Part One": 60 }))["Part One"];
   const [first] = scenes;
   await openTheWritingView(page);
   await scene(page, first).click();
@@ -348,7 +348,7 @@ test("scenes asked for again while my own rename is on its way do not undo it", 
   const drop = () => live.end("scenes", "behind");
   // and: a named scene open in the writing view
   await aNewProject(page, "RenameAskedAgain");
-  const [first] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await titled(page, first, "The arrival");
   await openTheWritingView(page);
   await expect(label(page, first)).toHaveText("The arrival");
@@ -399,7 +399,7 @@ test("a scene another author renames is renamed in the outline without asking ag
 }) => {
   // given: a named scene in the work, open in the outline
   await aNewProject(page, "OutlineSceneLive");
-  const { outline, ids } = await aBookShaped(page, [{ title: "Part One" }]);
+  const { outline, ids } = await aWorkShaped(page, [{ title: "Part One" }]);
   const arrival = await aSceneMade(page);
   await titled(page, arrival, "The arrival");
   const attached = await page.request.post(`${API}/outlines/${outline}/attachments`, {
@@ -431,7 +431,7 @@ test("a scene another author makes waits in the outline's tally", async ({ page 
   await expect.poll(asks, { message: "followed, and asked once as it connects" }).toBe(1);
   const waiting = page.getByRole("list", { name: "Scenes not in the work" });
 
-  // when: another author makes a scene outside the book
+  // when: another author makes a scene outside the work
   await aLooseScene(page);
 
   // then: it waits in the outline's tally
@@ -470,15 +470,15 @@ test("a scene another author renames is renamed in the inspector of an idea it d
 });
 
 
-test("a scene deleted in another window goes from the book and is not offered outside it", async ({
+test("a scene deleted in another window goes from the work and is not offered outside it", async ({
   page,
 }) => {
-  // given: a book of two scenes open in the writing view
+  // given: a work of two scenes open in the writing view
   await aNewProject(page, "DeletedLive");
-  const [first, second] = (await aBookWithScenes(page, { "Part One": 2 }))["Part One"];
+  const [first, second] = (await aWorkWithScenes(page, { "Part One": 2 }))["Part One"];
   await openTheWritingView(page);
   await expect(scene(page, first)).toBeVisible();
-  // and: the same book open in another window
+  // and: the same work open in another window
   const elsewhere = await page.context().newPage();
   await elsewhere.goto(page.url());
   await expect(scene(elsewhere, first)).toBeVisible();
@@ -488,22 +488,22 @@ test("a scene deleted in another window goes from the book and is not offered ou
   await menuItem(elsewhere, "Delete scene").click();
   await expect(scene(elsewhere, first)).toHaveCount(0);
 
-  // then: it goes from the book here
+  // then: it goes from the work here
   await expect(scene(page, first)).toHaveCount(0);
   await expect(scene(page, second)).toBeVisible();
-  // and: it is not offered outside the book
+  // and: it is not offered outside the work
   await expect(
     sides(page),
-    "a deleted scene is gone, not a scene left outside the book",
+    "a deleted scene is gone, not a scene left outside the work",
   ).toHaveCount(0);
 });
 
-test("a scene outside the book another author deletes is no longer offered", async ({
+test("a scene outside the work another author deletes is no longer offered", async ({
   page,
 }) => {
-  // given: a book open in the writing view, with one scene outside it
+  // given: a work open in the writing view, with one scene outside it
   await aNewProject(page, "LooseDeletedLive");
-  await aBookWithScenes(page, { "Part One": 1 });
+  await aWorkWithScenes(page, { "Part One": 1 });
   const loose = await aLooseScene(page);
   await openTheWritingView(page);
   await expect(sides(page).getByRole("link", { name: /Not in the work/ })).toContainText("1");
@@ -512,6 +512,6 @@ test("a scene outside the book another author deletes is no longer offered", asy
   const deleted = await page.request.delete(`${API}/scenes/${loose}`);
   expect(deleted.ok(), await deleted.text()).toBe(true);
 
-  // then: nothing is offered outside the book
+  // then: nothing is offered outside the work
   await expect(sides(page)).toHaveCount(0);
 });

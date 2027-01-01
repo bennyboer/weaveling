@@ -515,7 +515,7 @@ async fn a_project_started_with_a_name_alone_has_no_language_yet() {
     assert_eq!(found.language, None);
     assert_eq!(
         found.quotation, None,
-        "with no style chosen, the book's language decides its quotation marks"
+        "with no style chosen, the work's language decides its quotation marks"
     );
     assert_eq!(found.description, "");
 }
@@ -586,7 +586,7 @@ async fn what_is_not_a_language_or_too_long_a_description_is_refused() {
 }
 
 #[tokio::test]
-async fn the_quotation_style_of_a_book_can_be_chosen_and_chosen_again() {
+async fn the_quotation_style_of_a_work_can_be_chosen_and_chosen_again() {
     // given: a started project
     let server = a_server();
     let started = a_project_named(&server, "Working Title").await;

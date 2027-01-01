@@ -21,7 +21,7 @@ fn an_open_project() -> DescribedProject {
     DescribedProject {
         version: Version::from(3),
         name: "The Loom".to_owned(),
-        details: some_details("A weaver's book"),
+        details: some_details("A weaver's work"),
     }
 }
 
@@ -89,7 +89,7 @@ fn what_an_intent_is_not_about_leaves_a_project_as_it_was() {
         (
             Intent::ChangeDetails {
                 details: some_details("Elsewhere"),
-                seen: some_details("A weaver's book"),
+                seen: some_details("A weaver's work"),
             },
             "the list shows no details",
         ),
@@ -118,7 +118,7 @@ fn new_details_show_on_the_open_project_and_keep_its_name() {
     // when: new details are laid over it
     Intent::ChangeDetails {
         details: some_details("Two cities"),
-        seen: some_details("A weaver's book"),
+        seen: some_details("A weaver's work"),
     }
     .lay_over(&mut open);
 
@@ -141,7 +141,7 @@ fn details_changed_twice_go_out_as_the_last_against_what_was_seen_first() {
     // given: details changed from what was seen, and then again
     let first = Intent::ChangeDetails {
         details: some_details("Two cities"),
-        seen: some_details("A weaver's book"),
+        seen: some_details("A weaver's work"),
     };
     let second = Intent::ChangeDetails {
         details: some_details("Three cities"),
@@ -156,7 +156,7 @@ fn details_changed_twice_go_out_as_the_last_against_what_was_seen_first() {
         merged,
         Some(Intent::ChangeDetails {
             details: some_details("Three cities"),
-            seen: some_details("A weaver's book"),
+            seen: some_details("A weaver's work"),
         }),
         "the server holds what was seen before either, so that is what the change was made on"
     );
@@ -180,7 +180,7 @@ fn details_changed_elsewhere_since_they_were_seen_are_not_overwritten() {
     // given: details changed from what was seen
     let changing = Intent::ChangeDetails {
         details: some_details("Written here"),
-        seen: some_details("A weaver's book"),
+        seen: some_details("A weaver's work"),
     };
 
     // then: an open project still holding what was seen takes them

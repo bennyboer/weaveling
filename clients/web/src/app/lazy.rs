@@ -68,7 +68,7 @@ impl LazyRoute for WriteRoute {
     }
 }
 
-/// The scenes that are not in the book.
+/// The scenes that are not in the work.
 /// They are shown only after the editor is fetched too.
 #[derive(Clone)]
 pub struct LooseScenesRoute {
@@ -92,7 +92,7 @@ fn with_the_editor() -> LocalResource<()> {
     LocalResource::new(crate::scenes::prose::editor_loaded)
 }
 
-/// The reading view, of the book as it is written now.
+/// The reading view, of the work as it is written now.
 #[derive(Clone)]
 pub struct ReadRoute;
 

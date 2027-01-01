@@ -254,10 +254,10 @@ fn more_of(project: &str, quotation: &str, change: u64, after: SceneId) -> Messa
 }
 
 #[tokio::test]
-async fn a_new_style_reaches_every_scene_of_the_book() {
-    // given: a book smaller than a batch
+async fn a_new_style_reaches_every_scene_of_the_work() {
+    // given: a work smaller than a batch
     let wired = a_workbench(4);
-    let book = wired.holding(A_PROJECT, 3).await;
+    let work = wired.holding(A_PROJECT, 3).await;
 
     // when: a new style is heard
     wired
@@ -267,7 +267,7 @@ async fn a_new_style_reaches_every_scene_of_the_book() {
         .expect("restyling succeeds");
 
     // then: every scene has it
-    assert_eq!(wired.texts_of(&book).await, vec!["„Ja.“"; 3]);
+    assert_eq!(wired.texts_of(&work).await, vec!["„Ja.“"; 3]);
     // and: the restyling does not carry on
     assert!(
         wired.continuations().is_empty(),
@@ -276,16 +276,16 @@ async fn a_new_style_reaches_every_scene_of_the_book() {
 }
 
 #[tokio::test]
-async fn a_book_larger_than_one_batch_is_restyled_batch_by_batch() {
-    // given: a book of several batches
+async fn a_work_larger_than_one_batch_is_restyled_batch_by_batch() {
+    // given: a work of several batches
     let wired = a_workbench(2);
-    let book = wired.holding(A_PROJECT, 5).await;
+    let work = wired.holding(A_PROJECT, 5).await;
 
     // when: a new style is restyled through
     wired.restyle_through(restyled(A_PROJECT, "curly", 3)).await;
 
     // then: every scene has it
-    assert_eq!(wired.texts_of(&book).await, vec!["“Ja.”"; 5]);
+    assert_eq!(wired.texts_of(&work).await, vec!["“Ja.”"; 5]);
     // and: it carried on once per full batch
     assert_eq!(
         wired.continuations().len(),
@@ -296,9 +296,9 @@ async fn a_book_larger_than_one_batch_is_restyled_batch_by_batch() {
 
 #[tokio::test]
 async fn a_continuation_carries_the_style_the_change_and_where_it_got_to() {
-    // given: a book larger than a batch
+    // given: a work larger than a batch
     let wired = a_workbench(2);
-    let book = wired.holding(A_PROJECT, 3).await;
+    let work = wired.holding(A_PROJECT, 3).await;
     let asked = restyled(A_PROJECT, "low-high", 3);
 
     // when: a new style is heard
@@ -318,7 +318,7 @@ async fn a_continuation_carries_the_style_the_change_and_where_it_got_to() {
             project: A_PROJECT.to_owned(),
             quotation: "low-high".to_owned(),
             change: 3,
-            after: book[1].to_string(),
+            after: work[1].to_string(),
         }
     );
     // and: it stays in the change's conversation
@@ -329,8 +329,8 @@ async fn a_continuation_carries_the_style_the_change_and_where_it_got_to() {
 }
 
 #[tokio::test]
-async fn another_book_keeps_its_marks() {
-    // given: two books
+async fn another_work_keeps_its_marks() {
+    // given: two works
     let wired = a_workbench(4);
     wired.holding(A_PROJECT, 2).await;
     let theirs = wired.holding(ANOTHER_PROJECT, 2).await;
@@ -348,9 +348,9 @@ async fn another_book_keeps_its_marks() {
 
 #[tokio::test]
 async fn a_newer_style_stops_an_older_restyling_half_way() {
-    // given: a book larger than a batch
+    // given: a work larger than a batch
     let wired = a_workbench(2);
-    let book = wired.holding(A_PROJECT, 3).await;
+    let work = wired.holding(A_PROJECT, 3).await;
     // and: a style begun
     wired
         .restyle
@@ -367,13 +367,13 @@ async fn a_newer_style_stops_an_older_restyling_half_way() {
     // when: the older restyling's continuation is heard
     wired
         .restyle
-        .handle(&more_of(A_PROJECT, "low-high", 3, book[0]))
+        .handle(&more_of(A_PROJECT, "low-high", 3, work[0]))
         .await
         .expect("an outdated continuation is not a failure");
 
-    // then: the rest of the book keeps what it had
+    // then: the rest of the work keeps what it had
     assert_eq!(
-        wired.texts_of(&book[1..]).await,
+        wired.texts_of(&work[1..]).await,
         vec!["“Ja.”", "»Ja.«"],
         "the older restyling would otherwise overwrite what the newer one did"
     );
@@ -381,9 +381,9 @@ async fn a_newer_style_stops_an_older_restyling_half_way() {
 
 #[tokio::test]
 async fn an_older_style_heard_late_is_not_begun() {
-    // given: a book restyled
+    // given: a work restyled
     let wired = a_workbench(4);
-    let book = wired.holding(A_PROJECT, 2).await;
+    let work = wired.holding(A_PROJECT, 2).await;
     wired
         .restyle
         .handle(&restyled(A_PROJECT, "curly", 5))
@@ -397,15 +397,15 @@ async fn an_older_style_heard_late_is_not_begun() {
         .await
         .expect("an outdated change is not a failure");
 
-    // then: the book keeps the newer style
-    assert_eq!(wired.texts_of(&book).await, vec!["“Ja.”"; 2]);
+    // then: the work keeps the newer style
+    assert_eq!(wired.texts_of(&work).await, vec!["“Ja.”"; 2]);
 }
 
 #[tokio::test]
 async fn the_latest_restyling_carries_on() {
-    // given: a book larger than a batch
+    // given: a work larger than a batch
     let wired = a_workbench(1);
-    let book = wired.holding(A_PROJECT, 2).await;
+    let work = wired.holding(A_PROJECT, 2).await;
     // and: its latest style begun
     wired
         .restyle
@@ -416,47 +416,47 @@ async fn the_latest_restyling_carries_on() {
     // when: its continuation is heard
     wired
         .restyle
-        .handle(&more_of(A_PROJECT, "low-high", 5, book[0]))
+        .handle(&more_of(A_PROJECT, "low-high", 5, work[0]))
         .await
         .expect("restyling succeeds");
 
-    // then: the whole book has the style
-    assert_eq!(wired.texts_of(&book).await, vec!["„Ja.“"; 2]);
+    // then: the whole work has the style
+    assert_eq!(wired.texts_of(&work).await, vec!["„Ja.“"; 2]);
 }
 
 #[tokio::test]
 async fn a_continuation_nobody_remembers_beginning_carries_on() {
-    // given: a book nobody remembers restyling
+    // given: a work nobody remembers restyling
     let wired = a_workbench(1);
-    let book = wired.holding(A_PROJECT, 2).await;
+    let work = wired.holding(A_PROJECT, 2).await;
 
     // when: a continuation of a restyling is heard
     wired
         .restyle
-        .handle(&more_of(A_PROJECT, "curly", 5, book[0]))
+        .handle(&more_of(A_PROJECT, "curly", 5, work[0]))
         .await
         .expect("restyling succeeds");
 
-    // then: the rest of the book is restyled
+    // then: the rest of the work is restyled
     assert_eq!(
-        wired.texts_of(&book[1..]).await,
+        wired.texts_of(&work[1..]).await,
         vec!["“Ja.”"],
-        "a restart forgets what was begun, and the book must not stay half restyled"
+        "a restart forgets what was begun, and the work must not stay half restyled"
     );
 }
 
 #[tokio::test]
 async fn a_scene_deleted_meanwhile_is_passed_over() {
-    // given: a book
+    // given: a work
     let plain = a_workbench(4);
-    let book = plain.holding(A_PROJECT, 2).await;
+    let work = plain.holding(A_PROJECT, 2).await;
     // and: one of its scenes deleted while it is restyled
     let wired = restyling_with(
         plain.scenes.clone(),
         plain.tasks.clone(),
         plain.live.clone(),
         Arc::new(Vanishing {
-            gone: book[0],
+            gone: work[0],
             live: plain.live.clone(),
         }),
         4,
@@ -467,20 +467,20 @@ async fn a_scene_deleted_meanwhile_is_passed_over() {
         .restyle
         .handle(&restyled(A_PROJECT, "curly", 3))
         .await
-        .expect("a scene deleted while the book is restyled is no failure");
+        .expect("a scene deleted while the work is restyled is no failure");
 
-    // then: the rest of the book has it
-    assert_eq!(wired.texts_of(&book[1..]).await, vec!["“Ja.”"]);
+    // then: the rest of the work has it
+    assert_eq!(wired.texts_of(&work[1..]).await, vec!["“Ja.”"]);
 }
 
 #[tokio::test]
 async fn a_scene_in_the_trash_is_restyled_so_it_comes_back_with_the_new_marks() {
-    // given: a book with one scene in the trash
+    // given: a work with one scene in the trash
     let wired = a_workbench(4);
-    let book = wired.holding(A_PROJECT, 2).await;
+    let work = wired.holding(A_PROJECT, 2).await;
     wired
         .scenes
-        .trash(&book[0].to_string(), None, &Agent::Local)
+        .trash(&work[0].to_string(), None, &Agent::Local)
         .await
         .expect("trashing should succeed");
 
@@ -493,17 +493,17 @@ async fn a_scene_in_the_trash_is_restyled_so_it_comes_back_with_the_new_marks() 
     // and: the scene is restored
     wired
         .scenes
-        .restore(&book[0].to_string(), &Agent::Local)
+        .restore(&work[0].to_string(), &Agent::Local)
         .await
         .expect("restoring should succeed");
 
     // then: both scenes have the new marks
-    assert_eq!(wired.texts_of(&book).await, vec!["“Ja.”"; 2]);
+    assert_eq!(wired.texts_of(&work).await, vec!["“Ja.”"; 2]);
 }
 
 #[tokio::test]
 async fn a_scene_that_cannot_be_restyled_fails_the_batch_so_it_is_tried_again() {
-    // given: a book
+    // given: a work
     let plain = a_workbench(4);
     plain.holding(A_PROJECT, 2).await;
     // and: its scenes cannot be restyled
@@ -522,7 +522,7 @@ async fn a_scene_that_cannot_be_restyled_fails_the_batch_so_it_is_tried_again() 
             .handle(&restyled(A_PROJECT, "curly", 3))
             .await
             .is_err(),
-        "only a scene deleted meanwhile may be passed over; any other failure leaves the book half restyled"
+        "only a scene deleted meanwhile may be passed over; any other failure leaves the work half restyled"
     );
 }
 
@@ -576,12 +576,12 @@ async fn a_project_event_that_changes_no_style_is_refused() {
 
 #[tokio::test]
 async fn a_continuation_heard_after_a_restart_still_turns_an_older_style_away() {
-    // given: a book whose newer restyling was carried on after a restart
+    // given: a work whose newer restyling was carried on after a restart
     let wired = a_workbench(1);
-    let book = wired.holding(A_PROJECT, 2).await;
+    let work = wired.holding(A_PROJECT, 2).await;
     wired
         .restyle
-        .handle(&more_of(A_PROJECT, "curly", 5, book[0]))
+        .handle(&more_of(A_PROJECT, "curly", 5, work[0]))
         .await
         .expect("restyling succeeds");
 
@@ -592,9 +592,9 @@ async fn a_continuation_heard_after_a_restart_still_turns_an_older_style_away() 
         .await
         .expect("an outdated change is not a failure");
 
-    // then: the book keeps the newer style
+    // then: the work keeps the newer style
     assert_eq!(
-        wired.texts_of(&book[1..]).await,
+        wired.texts_of(&work[1..]).await,
         vec!["“Ja.”"],
         "the continuation tells of a newer change, so the older one must not begin"
     );
@@ -610,11 +610,11 @@ fn so_far(total: u64, done: u64, finished: bool) -> Option<QuotationRestylingPro
 }
 
 #[tokio::test]
-async fn a_restyling_counts_the_book_before_it_begins() {
-    // given: a book of several batches
+async fn a_restyling_counts_the_work_before_it_begins() {
+    // given: a work of several batches
     let wired = a_workbench(2);
     wired.holding(A_PROJECT, 5).await;
-    // and: another book
+    // and: another work
     wired.holding(ANOTHER_PROJECT, 4).await;
 
     // when: a new style of the first is heard
@@ -634,7 +634,7 @@ async fn a_restyling_counts_the_book_before_it_begins() {
 
 #[tokio::test]
 async fn a_restyling_is_finished_once_its_last_batch_is_done() {
-    // given: a book whose last batch is short
+    // given: a work whose last batch is short
     let wired = a_workbench(2);
     wired.holding(A_PROJECT, 5).await;
 
@@ -646,8 +646,8 @@ async fn a_restyling_is_finished_once_its_last_batch_is_done() {
 }
 
 #[tokio::test]
-async fn a_book_whose_last_batch_is_full_is_finished_by_the_empty_one_after() {
-    // given: a book whose last batch is full
+async fn a_work_whose_last_batch_is_full_is_finished_by_the_empty_one_after() {
+    // given: a work whose last batch is full
     let wired = a_workbench(2);
     wired.holding(A_PROJECT, 4).await;
 
@@ -659,8 +659,8 @@ async fn a_book_whose_last_batch_is_full_is_finished_by_the_empty_one_after() {
 }
 
 #[tokio::test]
-async fn a_book_without_scenes_is_finished_at_once() {
-    // given: a book without scenes
+async fn a_work_without_scenes_is_finished_at_once() {
+    // given: a work without scenes
     let wired = a_workbench(2);
 
     // when: a new style is heard
@@ -676,9 +676,9 @@ async fn a_book_without_scenes_is_finished_at_once() {
 
 #[tokio::test]
 async fn a_change_heard_again_carries_on_where_it_got_and_counts_each_scene_once() {
-    // given: a book larger than a batch
+    // given: a work larger than a batch
     let wired = a_workbench(1);
-    let book = wired.holding(A_PROJECT, 2).await;
+    let work = wired.holding(A_PROJECT, 2).await;
     // and: a new style heard
     let asked = restyled(A_PROJECT, "curly", 3);
     wired
@@ -712,15 +712,15 @@ async fn a_change_heard_again_carries_on_where_it_got_and_counts_each_scene_once
     // when: it is restyled through
     wired.restyle_through(again[1].clone()).await;
 
-    // then: the whole book has the style
-    assert_eq!(wired.texts_of(&book).await, vec!["“Ja.”"; 2]);
+    // then: the whole work has the style
+    assert_eq!(wired.texts_of(&work).await, vec!["“Ja.”"; 2]);
     // and: each scene is counted once
     assert_eq!(wired.progress().await, so_far(2, 2, true));
 }
 
 #[tokio::test]
 async fn a_page_heard_twice_is_counted_once() {
-    // given: a book of several batches
+    // given: a work of several batches
     let wired = a_workbench(1);
     wired.holding(A_PROJECT, 3).await;
     // and: its restyling begun
@@ -753,9 +753,9 @@ async fn a_page_heard_twice_is_counted_once() {
 
 #[tokio::test]
 async fn a_restyling_whose_page_keeps_failing_stays_unfinished_until_it_is_tried_again() {
-    // given: a book
+    // given: a work
     let plain = a_workbench(4);
-    let book = plain.holding(A_PROJECT, 2).await;
+    let work = plain.holding(A_PROJECT, 2).await;
     // and: its scenes cannot be restyled for now
     let broken = restyling_with(
         plain.scenes.clone(),
@@ -772,7 +772,7 @@ async fn a_restyling_whose_page_keeps_failing_stays_unfinished_until_it_is_tried
     assert_eq!(
         plain.progress().await,
         so_far(2, 0, false),
-        "a page that failed is not counted, so the bar shows the book unfinished"
+        "a page that failed is not counted, so the bar shows the work unfinished"
     );
 
     // when: it is tried again once the scenes can be restyled
@@ -782,15 +782,15 @@ async fn a_restyling_whose_page_keeps_failing_stays_unfinished_until_it_is_tried
         .await
         .expect("the refusal tried again succeeds");
 
-    // then: the whole book has the style
-    assert_eq!(plain.texts_of(&book).await, vec!["“Ja.”"; 2]);
+    // then: the whole work has the style
+    assert_eq!(plain.texts_of(&work).await, vec!["“Ja.”"; 2]);
     // and: the restyling is finished
     assert_eq!(plain.progress().await, so_far(2, 2, true));
 }
 
 #[tokio::test]
 async fn a_page_overtaken_by_a_copy_of_itself_leaves_carrying_on_to_the_copy() {
-    // given: a book larger than a batch
+    // given: a work larger than a batch
     let plain = a_workbench(1);
     plain.holding(A_PROJECT, 2).await;
     // and: a copy of its first page that overtakes it
@@ -824,10 +824,10 @@ async fn a_page_overtaken_by_a_copy_of_itself_leaves_carrying_on_to_the_copy() {
 
 #[tokio::test]
 async fn a_page_overtaken_by_a_newer_style_leaves_the_scenes_the_newer_one_took() {
-    // given: a book
+    // given: a work
     let plain = a_workbench(4);
-    let book = plain.holding(A_PROJECT, 3).await;
-    // and: a newer style that restyles the whole book while an older page is under way
+    let work = plain.holding(A_PROJECT, 3).await;
+    // and: a newer style that restyles the whole work while an older page is under way
     let wired = restyling_with(
         plain.scenes.clone(),
         plain.tasks.clone(),
@@ -848,7 +848,7 @@ async fn a_page_overtaken_by_a_newer_style_leaves_the_scenes_the_newer_one_took(
 
     // then: every scene keeps the newer style
     assert_eq!(
-        wired.texts_of(&book).await,
+        wired.texts_of(&work).await,
         vec!["“Ja.”"; 3],
         "the slow page of the older style must not undo what the newer one did"
     );

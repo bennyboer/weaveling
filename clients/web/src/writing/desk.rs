@@ -14,7 +14,6 @@ use crate::shared::networking::problem::Refused;
 use crate::statistics::model::SceneWordCount;
 use crate::statistics::service as statistics;
 use crate::writing::beginnings::Beginnings;
-use crate::writing::book_rail::BookRail;
 use crate::writing::choosing::Choosing;
 use crate::writing::copying::Copying;
 use crate::writing::editors::Editors;
@@ -39,6 +38,7 @@ use crate::writing::structure::Structure;
 use crate::writing::viewport::Viewport;
 use crate::writing::walk::{Walk, WalkedThrough};
 use crate::writing::word_count::WordCount;
+use crate::writing::work_rail::WorkRail;
 use crate::writing::writing_in::WritingIn;
 use live_contract::FrameDTO;
 
@@ -48,7 +48,7 @@ use crate::shared::components::text_set_up::SetUp;
 /// as an author may write and read differently.
 const SET_UP_KEPT: &str = "writing";
 
-/// The book open for writing, or its loose scenes, with everything around it: its structure and the walk
+/// The work open for writing, or its loose scenes, with everything around it: its structure and the walk
 /// through it, what is begun, chosen, moved or copied, the drawers and dialogs, and the problems the parts report.
 /// Built once, it follows the scenes and the word counts live, and tells the connection who is here.
 #[derive(Clone, Copy)]
@@ -67,7 +67,7 @@ pub struct WritingDesk {
     pub left_off: LeftOff,
     pub viewport: Viewport,
     pub inspector: Inspector,
-    pub book_rail: BookRail,
+    pub work_rail: WorkRail,
     pub scene_ideas: SceneIdeas,
     pub choosing: Choosing,
     pub copying: Copying,
@@ -129,7 +129,7 @@ impl WritingDesk {
             }),
             viewport,
             inspector: Inspector::as_last_left(),
-            book_rail: BookRail::as_last_left(),
+            work_rail: WorkRail::as_last_left(),
             scene_ideas: SceneIdeas::of(project, scenes, problems),
             choosing,
             copying: Copying::of(choosing, structure, editors, problems),
@@ -147,7 +147,7 @@ impl WritingDesk {
             toasts: expect_context::<Toasts>(),
             open_trash: StoredValue::new(crate::trash::told::opening_the_trash(project)),
         };
-        drawer::keep_apart(desk.book_rail.drawer(), desk.inspector.drawer());
+        drawer::keep_apart(desk.work_rail.drawer(), desk.inspector.drawer());
         desk.follow_the_project(project);
 
         desk
@@ -155,7 +155,7 @@ impl WritingDesk {
 
     /// Follows who is writing here, the project's scenes and their word counts.
     fn follow_the_project(self, project: &ProjectId) {
-        self.history.follow_the_book(self);
+        self.history.follow_the_work(self);
         self.tell_the_connection_who_is_here();
         self.follow_the_scenes(project);
         self.follow_the_word_counts(project);

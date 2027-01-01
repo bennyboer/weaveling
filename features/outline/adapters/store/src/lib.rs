@@ -506,7 +506,7 @@ mod tests {
         assert_eq!(
             round_trip(shape.clone()),
             shape,
-            "the outline is the book's order, so nothing about it may be reordered in a column"
+            "the outline is the work's order, so nothing about it may be reordered in a column"
         );
     }
 

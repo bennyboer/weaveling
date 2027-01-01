@@ -1,9 +1,9 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookShaped } from "./support/book";
+import { aWorkShaped } from "./support/work";
 import { aNewProject, aSceneMade, API } from "./support/shell";
 import {
-  aBookInTheWritingView,
+  aWorkInTheWritingView,
   addHere,
   asked,
   flow,
@@ -18,7 +18,7 @@ import {
   scene,
   sceneActions,
   sectionActions,
-  theBook,
+  theWork,
 } from "./support/writing";
 
 const told = (page: Page) => page.locator(".toast.info");
@@ -35,13 +35,13 @@ async function theShape(page: Page) {
   return sections.map((section) => [section.title, titleOf(section.parent)]);
 }
 
-async function aShapedBookInTheWritingView(
+async function aShapedWorkInTheWritingView(
   page: Page,
   named: string,
   sections: { title: string; under?: string; after?: string }[],
 ) {
   await aNewProject(page, named);
-  const shaped = await aBookShaped(page, sections);
+  const shaped = await aWorkShaped(page, sections);
   await openTheWritingView(page);
 
   return shaped;
@@ -84,7 +84,7 @@ test("ctrl+z walks back my own steps across the scenes, the last first", async (
   page,
 }) => {
   // given: two scenes, the first written in before the second
-  const made = await aBookInTheWritingView(page, "Undone", { "Part One": 2 });
+  const made = await aWorkInTheWritingView(page, "Undone", { "Part One": 2 });
   const [first, second] = made["Part One"];
   await writtenIn(page, first, "The loom stood silent.");
   await writtenIn(page, second, "She came back.");
@@ -111,7 +111,7 @@ test("a step undone is taken again with ctrl+y, ctrl+shift+z or the toast", asyn
   page,
 }) => {
   // given: a scene written in, and the step undone
-  const made = await aBookInTheWritingView(page, "Redone", { "Part One": 1 });
+  const made = await aWorkInTheWritingView(page, "Redone", { "Part One": 1 });
   const [only] = made["Part One"];
   await writtenIn(page, only, "Dust settled.");
   await page.keyboard.press("Control+z");
@@ -146,7 +146,7 @@ test("a step undone is taken again with ctrl+y, ctrl+shift+z or the toast", asyn
 
 test("a new step drops what could be redone", async ({ page }) => {
   // given: a scene with two steps, the last one undone
-  const made = await aBookInTheWritingView(page, "Dropped", { "Part One": 1 });
+  const made = await aWorkInTheWritingView(page, "Dropped", { "Part One": 1 });
   const [only] = made["Part One"];
   await writtenIn(page, only, "First.");
   await writtenIn(page, only, " Second.");
@@ -165,8 +165,8 @@ test("a new step drops what could be redone", async ({ page }) => {
 test("a step in a scene let go far away is still undone, and the scene comes back into sight", async ({
   page,
 }) => {
-  // given: a long book written in at its start, all saved
-  const made = await aBookInTheWritingView(page, "UndoneFar", { "Part One": 60 });
+  // given: a long work written in at its start, all saved
+  const made = await aWorkInTheWritingView(page, "UndoneFar", { "Part One": 60 });
   const [first] = made["Part One"];
   await writtenIn(page, first, "The loom stood silent.");
   await expect(saveState(page)).toHaveText("All saved");
@@ -201,7 +201,7 @@ test("a step in a scene let go far away is still undone, and the scene comes bac
 
 test("undo and redo in the status bar walk the steps as the keys do", async ({ page }) => {
   // given: a scene in the writing view, nothing written yet
-  const made = await aBookInTheWritingView(page, "Pressed", { "Part One": 1 });
+  const made = await aWorkInTheWritingView(page, "Pressed", { "Part One": 1 });
   const [only] = made["Part One"];
   const undo = page.locator(".status-note .steps .undo");
   const redo = page.locator(".status-note .steps .redo");
@@ -239,12 +239,12 @@ test("undo and redo in the status bar walk the steps as the keys do", async ({ p
 test("a scene carried elsewhere is carried back with ctrl+z, and again with ctrl+y", async ({
   page,
 }) => {
-  // given: a book of three scenes, the first carried below the third
-  const made = await aBookInTheWritingView(page, "MovedBack", { "Part One": 3 });
+  // given: a work of three scenes, the first carried below the third
+  const made = await aWorkInTheWritingView(page, "MovedBack", { "Part One": 3 });
   const [first, second, third] = made["Part One"];
   await carriedBelow(page, first, third);
   await expect
-    .poll(() => theBook(page))
+    .poll(() => theWork(page))
     .toEqual([["Part One", [second, third, first]]]);
 
   // when: ctrl+z is pressed
@@ -252,7 +252,7 @@ test("a scene carried elsewhere is carried back with ctrl+z, and again with ctrl
 
   // then: the scene is back where it was
   await expect
-    .poll(() => theBook(page))
+    .poll(() => theWork(page))
     .toEqual([["Part One", [first, second, third]]]);
   // and: a toast says so
   await expect(told(page)).toContainText("Undone: moved");
@@ -262,21 +262,21 @@ test("a scene carried elsewhere is carried back with ctrl+z, and again with ctrl
 
   // then: it is carried below the third again
   await expect
-    .poll(() => theBook(page))
+    .poll(() => theWork(page))
     .toEqual([["Part One", [second, third, first]]]);
   await expect(told(page)).toContainText("Redone: moved");
 });
 
 test("chosen scenes carried together come back together in one step", async ({ page }) => {
-  // given: a book of four scenes, the first and second chosen and carried below the fourth
-  const made = await aBookInTheWritingView(page, "MovedTogether", { "Part One": 4 });
+  // given: a work of four scenes, the first and second chosen and carried below the fourth
+  const made = await aWorkInTheWritingView(page, "MovedTogether", { "Part One": 4 });
   const [first, second, third, fourth] = made["Part One"];
   await scene(page, first).click();
   await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press("Shift+ArrowDown");
   await carriedBelow(page, second, fourth);
   await expect
-    .poll(() => theBook(page))
+    .poll(() => theWork(page))
     .toEqual([["Part One", [third, fourth, first, second]]]);
 
   // when: ctrl+z is pressed once
@@ -284,7 +284,7 @@ test("chosen scenes carried together come back together in one step", async ({ p
 
   // then: both are back where they were
   await expect
-    .poll(() => theBook(page))
+    .poll(() => theWork(page))
     .toEqual([["Part One", [first, second, third, fourth]]]);
   await expect(told(page)).toContainText("Undone: moved 2 scenes");
 });
@@ -292,13 +292,13 @@ test("chosen scenes carried together come back together in one step", async ({ p
 test("a scene taken out of the work is brought back in its place with ctrl+z", async ({
   page,
 }) => {
-  // given: a book of three scenes, the second taken out
-  const made = await aBookInTheWritingView(page, "TakenBack", { "Part One": 3 });
+  // given: a work of three scenes, the second taken out
+  const made = await aWorkInTheWritingView(page, "TakenBack", { "Part One": 3 });
   const [first, second, third] = made["Part One"];
   await sceneActions(page, second).click();
   await menuItem(page, "Take out of the work").click();
   await expect
-    .poll(() => theBook(page))
+    .poll(() => theWork(page))
     .toEqual([["Part One", [first, third]]]);
 
   // when: ctrl+z is pressed
@@ -306,7 +306,7 @@ test("a scene taken out of the work is brought back in its place with ctrl+z", a
 
   // then: it is back between the first and the third
   await expect
-    .poll(() => theBook(page))
+    .poll(() => theWork(page))
     .toEqual([["Part One", [first, second, third]]]);
   await expect(scene(page, second)).toBeVisible();
 });
@@ -314,8 +314,8 @@ test("a scene taken out of the work is brought back in its place with ctrl+z", a
 test("a scene another author moved since is not carried back, and the toast says so", async ({
   page,
 }) => {
-  // given: a book of two sections, a scene carried from the first into the second
-  const made = await aBookInTheWritingView(page, "MovedSince", {
+  // given: a work of two sections, a scene carried from the first into the second
+  const made = await aWorkInTheWritingView(page, "MovedSince", {
     "Part One": 2,
     "Part Two": 1,
   });
@@ -323,7 +323,7 @@ test("a scene another author moved since is not carried back, and the toast says
   const [other] = made["Part Two"];
   await carriedBelow(page, first, other);
   await expect
-    .poll(() => theBook(page))
+    .poll(() => theWork(page))
     .toEqual([
       ["Part One", [second]],
       ["Part Two", [other, first]],
@@ -351,7 +351,7 @@ test("a scene another author moved since is not carried back, and the toast says
   await expect(told(page)).toContainText("was moved since. So that step was not undone.");
   // and: nothing is moved
   await page.waitForTimeout(500);
-  expect(await theBook(page)).toEqual([
+  expect(await theWork(page)).toEqual([
     ["Part One", [second, first]],
     ["Part Two", [other]],
   ]);
@@ -363,7 +363,7 @@ test("a section nested with Tab is lifted back with ctrl+z, and nested again wit
   page,
 }) => {
   // given: two sections, the second nested with Tab
-  await aShapedBookInTheWritingView(page, "NestedBack", [
+  await aShapedWorkInTheWritingView(page, "NestedBack", [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
   ]);
@@ -405,7 +405,7 @@ test("a section lifted with the ones after it is put back with them in one step"
   page,
 }) => {
   // given: a part of three chapters, the second lifted out, taking the third along
-  await aShapedBookInTheWritingView(page, "LiftedBack", [
+  await aShapedWorkInTheWritingView(page, "LiftedBack", [
     { title: "Part One" },
     { title: "Chapter 1", under: "Part One" },
     { title: "Chapter 2", under: "Part One", after: "Chapter 1" },
@@ -441,7 +441,7 @@ test("a heading renamed in the flow gets its title back with ctrl+z, even before
   page,
 }) => {
   // given: a section whose heading is being renamed
-  await aShapedBookInTheWritingView(page, "RenamedBack", [{ title: "Part One" }]);
+  await aShapedWorkInTheWritingView(page, "RenamedBack", [{ title: "Part One" }]);
   await heading(page, "Part One").click();
   await page.keyboard.press("End");
   await page.keyboard.type(": The Loom");
@@ -482,7 +482,7 @@ test("a heading another author renamed since keeps their title, and the toast sa
   page,
 }) => {
   // given: a section renamed in the flow
-  const { outline, ids } = await aShapedBookInTheWritingView(page, "RenamedSince", [
+  const { outline, ids } = await aShapedWorkInTheWritingView(page, "RenamedSince", [
     { title: "Part One" },
   ]);
   await heading(page, "Part One").click();
@@ -521,7 +521,7 @@ test("a section removed from its menu comes back with its id, and goes again wit
   page,
 }) => {
   // given: three sections, the second removed from its menu
-  await aShapedBookInTheWritingView(page, "RemovedBack", [
+  await aShapedWorkInTheWritingView(page, "RemovedBack", [
     { title: "Part One" },
     { title: "Part Two", after: "Part One" },
     { title: "Part Three", after: "Part Two" },
@@ -561,7 +561,7 @@ test("a section removed with its scenes and a chapter comes back holding them", 
 }) => {
   // given: a part with a scene and a chapter, removed after the question
   await aNewProject(page, "RemovedWhole");
-  const { outline, ids } = await aBookShaped(page, [
+  const { outline, ids } = await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Chapter 1", under: "Part One" },
   ]);
@@ -593,7 +593,7 @@ test("a section removed with its scenes and a chapter comes back holding them", 
     ]);
   // and: its scene
   await expect
-    .poll(() => theBook(page))
+    .poll(() => theWork(page))
     .toEqual([
       ["Part One", [sceneId]],
       ["Chapter 1", []],
@@ -604,7 +604,7 @@ test("chosen scenes and headings taken out together come back together in one st
   page,
 }) => {
   // given: two sections of a scene each, the second's heading and scene chosen and taken out
-  const made = await aBookInTheWritingView(page, "ChosenBack", {
+  const made = await aWorkInTheWritingView(page, "ChosenBack", {
     "Part One": 1,
     "Part Two": 1,
   });
@@ -617,7 +617,7 @@ test("chosen scenes and headings taken out together come back together in one st
   await page.keyboard.press("Shift+ArrowUp");
   await page.keyboard.press("Delete");
   await asked(page).getByRole("button", { name: "Take out of the work" }).click();
-  await expect.poll(() => theBook(page)).toEqual([["Part One", [first]]]);
+  await expect.poll(() => theWork(page)).toEqual([["Part One", [first]]]);
   await expect(flow(page).getByRole("heading")).toHaveText(["Part One"]);
   await expect(scene(page, second)).toHaveCount(0);
 
@@ -626,7 +626,7 @@ test("chosen scenes and headings taken out together come back together in one st
 
   // then: the section and its scene are back
   await expect
-    .poll(() => theBook(page))
+    .poll(() => theWork(page))
     .toEqual([
       ["Part One", [first]],
       ["Part Two", [second]],
@@ -644,7 +644,7 @@ test("a section added in the flow is taken back with ctrl+z, and comes back with
   page,
 }) => {
   // given: two parts, a section added after the first one's scene and named
-  const scenes = await aBookInTheWritingView(page, "AddedBack", {
+  const scenes = await aWorkInTheWritingView(page, "AddedBack", {
     "Part One": 1,
     "Part Two": 0,
   });
@@ -692,7 +692,7 @@ test("a section added and filled since is not taken back, and the toast says so"
   page,
 }) => {
   // given: a section added after a scene, left untitled
-  const scenes = await aBookInTheWritingView(page, "AddedFilled", { "Part One": 1 });
+  const scenes = await aWorkInTheWritingView(page, "AddedFilled", { "Part One": 1 });
   await aSectionBegunBelow(page, scenes["Part One"][0]);
   await expect.poll(() => theSectionIds(page)).toHaveLength(2);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -736,7 +736,7 @@ test("a scene deleted comes back in its place with ctrl+z, and goes again with c
   page,
 }) => {
   // given: three scenes, the middle one deleted
-  const scenes = await aBookInTheWritingView(page, "TrashedBack", { "Part One": 3 });
+  const scenes = await aWorkInTheWritingView(page, "TrashedBack", { "Part One": 3 });
   const [first, second, third] = scenes["Part One"];
   await deleted(page, second);
 
@@ -757,12 +757,12 @@ test("a scene deleted comes back in its place with ctrl+z, and goes again with c
   await expect(told(page)).toContainText("Redone: deleted a scene.");
   await expect.poll(() => sceneOnServerStatus(page, second)).toBe(409);
   // and: the outline still keeps its place
-  expect(await theBook(page)).toEqual([["Part One", [first, second, third]]]);
+  expect(await theWork(page)).toEqual([["Part One", [first, second, third]]]);
 });
 
 test("the toast's Undo walks the same step, so ctrl+y takes it again", async ({ page }) => {
   // given: a scene deleted
-  const scenes = await aBookInTheWritingView(page, "TrashedToast", { "Part One": 2 });
+  const scenes = await aWorkInTheWritingView(page, "TrashedToast", { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await deleted(page, first);
 
@@ -785,7 +785,7 @@ test("a scene restored from the trash since is not restored again, and the toast
   page,
 }) => {
   // given: a scene deleted
-  const scenes = await aBookInTheWritingView(page, "TrashedSince", { "Part One": 2 });
+  const scenes = await aWorkInTheWritingView(page, "TrashedSince", { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await deleted(page, first);
   // and: restored from the trash meanwhile
@@ -808,7 +808,7 @@ test("chosen scenes and headings moved to the trash together come back together 
   page,
 }) => {
   // given: two sections of a scene each, the second's heading and scene chosen and moved to the trash
-  const made = await aBookInTheWritingView(page, "ChosenTrashed", {
+  const made = await aWorkInTheWritingView(page, "ChosenTrashed", {
     "Part One": 1,
     "Part Two": 1,
   });
@@ -837,7 +837,7 @@ test("chosen scenes and headings moved to the trash together come back together 
   await expect(told(page)).toContainText("Undone: removed what was chosen.");
   // and: the scene is out of the trash, in its place
   await expect.poll(() => sceneOnServerStatus(page, second)).toBe(200);
-  expect(await theBook(page)).toEqual([
+  expect(await theWork(page)).toEqual([
     ["Part One", [first]],
     ["Part Two", [second]],
   ]);
@@ -856,14 +856,14 @@ test("a new scene written in, undone and redone, holds its words in one paragrap
   page,
 }) => {
   // given: a new scene begun between two scenes and written in
-  const scenes = await aBookInTheWritingView(page, "NewSceneRedone", { "Part One": 2 });
+  const scenes = await aWorkInTheWritingView(page, "NewSceneRedone", { "Part One": 2 });
   const [first] = scenes["Part One"];
   await addHere(gapBelow(page, first)).click();
   await menuItem(page, "New scene").click();
   await expect(newScene(page)).toBeFocused();
   await page.keyboard.type("Hier gehts weiter");
-  await expect.poll(async () => (await theBook(page))[0][1].length).toBe(3);
-  const made = (await theBook(page))[0][1][1];
+  await expect.poll(async () => (await theWork(page))[0][1].length).toBe(3);
+  const made = (await theWork(page))[0][1][1];
   await expect(saveState(page)).toHaveText("All saved");
   await page.waitForTimeout(PAUSE_BETWEEN_STEPS);
 

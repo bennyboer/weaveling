@@ -131,24 +131,24 @@ impl Choosing {
     }
 }
 
-/// Gives keyboard focus to the book while scenes are chosen, without scrolling the view.
-/// A browser normally scrolls a focused element into view, and the book is taller than the window.
-pub fn hand_the_keys_to_the_book() {
-    if let Some(book) = document()
+/// Gives keyboard focus to the work while scenes are chosen, without scrolling the view.
+/// A browser normally scrolls a focused element into view, and the work is taller than the window.
+pub fn hand_the_keys_to_the_work() {
+    if let Some(work) = document()
         .query_selector("article.writing")
         .ok()
         .flatten()
-        .and_then(|book| book.dyn_into::<HtmlElement>().ok())
+        .and_then(|work| work.dyn_into::<HtmlElement>().ok())
     {
         let staying = FocusOptions::new();
         staying.set_prevent_scroll(true);
-        _ = book.focus_with_options(&staying);
+        _ = work.focus_with_options(&staying);
     }
 }
 
 fn choosable(structure: Structure, loose: LooseScenes, side: Side) -> Vec<Stop> {
     match side {
-        Side::Book => structure
+        Side::Work => structure
             .read(walk::stops_in_reading_order)
             .unwrap_or_default()
             .into_iter()

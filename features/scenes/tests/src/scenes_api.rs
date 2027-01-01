@@ -565,8 +565,8 @@ async fn told_progress(socket: &mut Subscriber) -> QuotationRestylingDTO {
 }
 
 #[tokio::test]
-async fn whoever_follows_the_restyling_of_a_book_is_told_as_it_begins_and_as_it_goes() {
-    // given: a book's restyling followed
+async fn whoever_follows_the_restyling_of_a_work_is_told_as_it_begins_and_as_it_goes() {
+    // given: a work's restyling followed
     let mut followed = a_restyling_followed(A_PROJECT).await;
     let project = ProjectLink::from(A_PROJECT);
 
@@ -617,8 +617,8 @@ async fn whoever_follows_the_restyling_of_a_book_is_told_as_it_begins_and_as_it_
 }
 
 #[tokio::test]
-async fn an_older_change_that_cannot_begin_and_another_book_tell_nothing() {
-    // given: a book's restyling followed, as it begins
+async fn an_older_change_that_cannot_begin_and_another_work_tell_nothing() {
+    // given: a work's restyling followed, as it begins
     let mut followed = a_restyling_followed(A_PROJECT).await;
     let project = ProjectLink::from(A_PROJECT);
     followed
@@ -634,7 +634,7 @@ async fn an_older_change_that_cannot_begin_and_another_book_tell_nothing() {
         .begin_committed(&project, 2, 9)
         .await
         .expect("an older change is turned away, not failed");
-    // and: another book's restyling begins
+    // and: another work's restyling begins
     followed
         .tasks
         .begin_committed(&ProjectLink::from("project_other"), 1, 1)
@@ -646,8 +646,8 @@ async fn an_older_change_that_cannot_begin_and_another_book_tell_nothing() {
 }
 
 #[tokio::test]
-async fn how_far_a_book_is_restyled_can_be_asked() {
-    // given: a book's restyling partly done
+async fn how_far_a_work_is_restyled_can_be_asked() {
+    // given: a work's restyling partly done
     let tasks = InMemoryQuotationRestylingTasks::new();
     let project = ProjectLink::from(A_PROJECT);
     tasks
@@ -685,8 +685,8 @@ async fn how_far_a_book_is_restyled_can_be_asked() {
 }
 
 #[tokio::test]
-async fn a_book_never_restyled_is_not_found() {
-    // expect: how far a book never restyled is restyled is not found
+async fn a_work_never_restyled_is_not_found() {
+    // expect: how far a work never restyled is restyled is not found
     refused_as(
         asking_how_far_restyled(InMemoryQuotationRestylingTasks::new()).await,
         StatusCode::NOT_FOUND,
@@ -696,7 +696,7 @@ async fn a_book_never_restyled_is_not_found() {
 
 #[tokio::test]
 async fn more_done_than_was_counted_is_told_as_all_of_it() {
-    // given: a book's restyling with more done than was counted
+    // given: a work's restyling with more done than was counted
     let tasks = InMemoryQuotationRestylingTasks::new();
     let project = ProjectLink::from(A_PROJECT);
     tasks
@@ -725,7 +725,7 @@ async fn more_done_than_was_counted_is_told_as_all_of_it() {
     // then: all of it is told as done, and no more
     assert_eq!(
         told.done, 2,
-        "a scene written while the book was restyled, or a batch delivered twice, \
+        "a scene written while the work was restyled, or a batch delivered twice, \
          must not take the bar past its end"
     );
 }

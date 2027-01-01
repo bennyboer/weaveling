@@ -153,7 +153,7 @@ test("a scene in the work the idea appears in opens in the writing view", async 
   page,
 }) => {
   // given: an idea opened, drawn on by a scene in the work
-  await aNewProject(page, "FollowingIntoTheBook");
+  await aNewProject(page, "FollowingIntoTheWork");
   const idea = await anIdea(page, "A girl in a wood");
   const scene = await linkFromAScene(page, idea, "The clearing");
   const opened = await page.request.post(`${API}/outlines`, {

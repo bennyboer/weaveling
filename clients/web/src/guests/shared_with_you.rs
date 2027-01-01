@@ -142,7 +142,7 @@ impl SharedRow {
     fn view(self) -> impl IntoView {
         html::li().class(("closed", self.closed)).child((
             html::span()
-                .class("book")
+                .class("work")
                 .attr("aria-hidden", "true")
                 .child(icons::mark(Icon::Book)),
             self.what(),

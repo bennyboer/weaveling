@@ -37,7 +37,7 @@ enum StoredReadingCopyEvent {
 
 #[derive(Serialize, Deserialize)]
 enum StoredExtent {
-    Book,
+    Work,
     Sections(u32),
     Scenes(u32),
 }
@@ -89,7 +89,7 @@ fn maybe_moment(written: Option<&str>) -> Result<Option<OffsetDateTime>, Unreada
 impl From<Extent> for StoredExtent {
     fn from(extent: Extent) -> Self {
         match extent {
-            Extent::Book => Self::Book,
+            Extent::Work => Self::Work,
             Extent::Sections(count) => Self::Sections(count),
             Extent::Scenes(count) => Self::Scenes(count),
         }
@@ -99,7 +99,7 @@ impl From<Extent> for StoredExtent {
 impl From<StoredExtent> for Extent {
     fn from(stored: StoredExtent) -> Self {
         match stored {
-            StoredExtent::Book => Self::Book,
+            StoredExtent::Work => Self::Work,
             StoredExtent::Sections(count) => Self::Sections(count),
             StoredExtent::Scenes(count) => Self::Scenes(count),
         }

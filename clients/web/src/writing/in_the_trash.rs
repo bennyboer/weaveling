@@ -7,13 +7,13 @@ use crate::scenes::model::{SceneId, SceneSummary};
 use crate::shared::networking::http::ApiError;
 use crate::writing::scene_copies::SceneCopies;
 
-/// The project's scenes that lie in the trash, as the writing view knows them, so that the book
+/// The project's scenes that lie in the trash, as the writing view knows them, so that the work
 /// and the scenes outside it leave them out. The outline keeps a scene's place while it lies there,
 /// so it is back in its place once it is restored.
 /// A scene lies in the trash once it was put there here or told gone, until it is restored here or
 /// told as it stands again. One the project's listing does not name lies there too, as the listing
 /// leaves out what is in the trash, unless a copy of it is held here, as one just made is.
-/// Until the listing is known, nothing is known of the trash, and the book is not shown.
+/// Until the listing is known, nothing is known of the trash, and the work is not shown.
 #[derive(Clone, Copy)]
 pub struct InTheTrash {
     listed: RwSignal<Option<HashSet<SceneId>>>,
@@ -127,9 +127,9 @@ impl InTheTrash {
                 }))
     }
 
-    /// The book without the scenes that lie in the trash.
-    pub fn left_out_of(self, mut book: Outline) -> Outline {
-        let lying: Vec<Attachment> = book
+    /// The work without the scenes that lie in the trash.
+    pub fn left_out_of(self, mut work: Outline) -> Outline {
+        let lying: Vec<Attachment> = work
             .sections
             .placed()
             .into_iter()
@@ -137,9 +137,9 @@ impl InTheTrash {
             .filter(|attached| matches!(attached, Attachment::Scene(scene) if self.holds(scene)))
             .collect();
         for attached in &lying {
-            _ = book.sections.detach(attached);
+            _ = work.sections.detach(attached);
         }
 
-        book
+        work
     }
 }

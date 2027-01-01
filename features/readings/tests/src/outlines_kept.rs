@@ -5,7 +5,7 @@ use eventsourcing::Agent;
 use messaging::{Message, RoutingKey};
 use outline_contract::{AttachmentDTO, OutlineStateDTO, STATE_CHANGED, SectionStateDTO};
 use projects_contract::{DELETED, RENAMED, STARTED};
-use readings_catalog::{InMemoryKnownBooks, InMemoryKnownSceneTexts};
+use readings_catalog::{InMemoryKnownSceneTexts, InMemoryKnownWorks};
 use readings_core::{
     Block, Contents, Part, ProjectLink, ReadingsError, Run, SceneLink, SectionLink,
 };
@@ -17,13 +17,13 @@ const THE_LOOM: &str = "project_loom";
 
 const OUTLINES: &str = "readings-keep-outlines";
 
-const TITLES: &str = "readings-keep-book-titles";
+const TITLES: &str = "readings-keep-work-titles";
 
-/// The readings keeping their books' outlines and titles as they hear them, where every scene has a text.
+/// The readings keeping their works' outlines and titles as they hear them, where every scene has a text.
 async fn a_workbench() -> Wired {
     let sample = Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))));
     let wired = Bench {
-        books: Arc::new(InMemoryKnownBooks::new(sample.tombstones.clone())),
+        works: Arc::new(InMemoryKnownWorks::new(sample.tombstones.clone())),
         scene_texts: Arc::new(InMemoryKnownSceneTexts::new(sample.tombstones.clone())),
         ..sample
     }
@@ -40,12 +40,12 @@ async fn a_workbench() -> Wired {
     wired
 }
 
-async fn book(wired: &Wired) -> Result<Contents, ReadingsError> {
-    wired.readings.live_book(THE_LOOM, &Agent::Local).await
+async fn work(wired: &Wired) -> Result<Contents, ReadingsError> {
+    wired.readings.live_work(THE_LOOM, &Agent::Local).await
 }
 
 async fn read(wired: &Wired) -> Contents {
-    book(wired).await.expect("the book should be put together")
+    work(wired).await.expect("the work should be put together")
 }
 
 fn saying(words: &str) -> Vec<Block> {
@@ -151,8 +151,8 @@ fn deleted(version: u64) -> Message {
     project_told(DELETED, version, json!({ "version": 0, "name": "DELETED" }))
 }
 
-fn sections_of(book: &Contents) -> Vec<(String, u8)> {
-    book.parts
+fn sections_of(work: &Contents) -> Vec<(String, u8)> {
+    work.parts
         .iter()
         .filter_map(|part| match part {
             Part::Section { section, depth, .. } => Some((section.to_string(), *depth)),
@@ -183,7 +183,7 @@ async fn the_listeners_hear_the_state_of_the_outline_and_the_name_and_deletion_o
 }
 
 #[tokio::test]
-async fn a_book_is_titled_by_its_project_and_laid_out_as_its_outline_tells_it() {
+async fn a_work_is_titled_by_its_project_and_laid_out_as_its_outline_tells_it() {
     // given: the listeners
     let wired = a_workbench().await;
 
@@ -191,7 +191,7 @@ async fn a_book_is_titled_by_its_project_and_laid_out_as_its_outline_tells_it() 
     wired.told(started("The Loom")).await;
     wired.told(morning_and_market(5)).await;
 
-    // then: the book has the project's name, each section nested under its parent, and the scenes but not the idea
+    // then: the work has the project's name, each section nested under its parent, and the scenes but not the idea
     assert_eq!(
         read(&wired).await,
         Contents {
@@ -243,7 +243,7 @@ async fn a_late_outline_does_not_undo_a_newer_one() {
 }
 
 #[tokio::test]
-async fn a_renamed_project_retitles_its_book_and_a_late_name_does_not_undo_it() {
+async fn a_renamed_project_retitles_its_work_and_a_late_name_does_not_undo_it() {
     // given: a project started and renamed
     let wired = a_workbench().await;
     wired.told(started("The Loom")).await;
@@ -252,13 +252,13 @@ async fn a_renamed_project_retitles_its_book_and_a_late_name_does_not_undo_it() 
     // when: an earlier name arrives late
     wired.told(renamed(2, "Working Title")).await;
 
-    // then: the book has the newest name
+    // then: the work has the newest name
     assert_eq!(read(&wired).await.title, "The Loom, Again");
 }
 
 #[tokio::test]
-async fn the_book_of_a_deleted_project_is_gone_and_nothing_late_brings_it_back() {
-    // given: a book heard of
+async fn the_work_of_a_deleted_project_is_gone_and_nothing_late_brings_it_back() {
+    // given: a work heard of
     let wired = a_workbench().await;
     wired.told(started("The Loom")).await;
     wired.told(morning_and_market(5)).await;
@@ -268,16 +268,16 @@ async fn the_book_of_a_deleted_project_is_gone_and_nothing_late_brings_it_back()
     wired.told(market_alone(6)).await;
     wired.told(renamed(8, "Too late")).await;
 
-    // then: there is no book
+    // then: there is no work
     assert!(matches!(
-        book(&wired).await,
+        work(&wired).await,
         Err(ReadingsError::ProjectNotThere)
     ));
 }
 
 #[tokio::test]
-async fn a_discarded_outline_takes_its_book_with_it() {
-    // given: a book heard of
+async fn a_discarded_outline_takes_its_work_with_it() {
+    // given: a work heard of
     let wired = a_workbench().await;
     wired.told(started("The Loom")).await;
     wired.told(morning_and_market(5)).await;
@@ -285,29 +285,29 @@ async fn a_discarded_outline_takes_its_book_with_it() {
     // when: its outline is told discarded
     wired.told(outline_at(6, vec![], true)).await;
 
-    // then: there is no book
+    // then: there is no work
     assert!(matches!(
-        book(&wired).await,
+        work(&wired).await,
         Err(ReadingsError::ProjectNotThere)
     ));
 }
 
 #[tokio::test]
-async fn a_project_nobody_told_of_has_no_book_and_one_without_an_outline_an_empty_one() {
+async fn a_project_nobody_told_of_has_no_work_and_one_without_an_outline_an_empty_one() {
     // given: the listeners
     let wired = a_workbench().await;
 
-    // expect: no book before anything is heard
+    // expect: no work before anything is heard
     assert!(matches!(
-        book(&wired).await,
+        work(&wired).await,
         Err(ReadingsError::ProjectNotThere)
     ));
 
     // when: only the project's start is heard
     wired.told(started("The Loom")).await;
 
-    // then: its book has its title and nothing in it
-    let book = read(&wired).await;
-    assert_eq!(book.title, "The Loom");
-    assert!(book.parts.is_empty());
+    // then: its work has its title and nothing in it
+    let work = read(&wired).await;
+    assert_eq!(work.title, "The Loom");
+    assert!(work.parts.is_empty());
 }

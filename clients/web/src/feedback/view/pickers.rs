@@ -5,15 +5,15 @@ use leptos::{IntoView, ev, html};
 
 use crate::feedback::model::Giver;
 use crate::feedback::view::chosen::Narrowed;
-use crate::readings::model::BookOutline;
+use crate::readings::model::WorkOutline;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::speech;
 
-/// The picker narrowing the feedback to what is about one thing: a copy, or a section or scene of the book as it reads now.
+/// The picker narrowing the feedback to what is about one thing: a copy, or a section or scene of the work as it reads now.
 pub(super) fn about_picker(
     narrowed: RwSignal<Narrowed>,
     copies: LocalResource<HashMap<ReadingCopyId, ListedReadingCopy>>,
-    book: RwSignal<Option<BookOutline>>,
+    work: RwSignal<Option<WorkOutline>>,
 ) -> impl IntoView {
     html::label().class("about-picker").child((
         html::span().child(speech::said("feedback-about")),
@@ -28,7 +28,7 @@ pub(super) fn about_picker(
                     speech::say("feedback-about-anything"),
                 ),
                 move || reading_copy_options(narrowed, copies),
-                move || book.with(|book| book_options(narrowed, book.as_ref())),
+                move || work.with(|work| work_options(narrowed, work.as_ref())),
             )),
     ))
 }
@@ -78,13 +78,13 @@ pub(super) fn by_name(copies: HashMap<ReadingCopyId, ListedReadingCopy>) -> Vec<
     listed
 }
 
-/// The sections of the book to narrow to, each with its scenes.
-pub(super) fn book_options(
+/// The sections of the work to narrow to, each with its scenes.
+pub(super) fn work_options(
     narrowed: RwSignal<Narrowed>,
-    book: Option<&BookOutline>,
+    work: Option<&WorkOutline>,
 ) -> Vec<impl IntoView + use<>> {
-    book.iter()
-        .flat_map(|book| &book.sections)
+    work.iter()
+        .flat_map(|work| &work.sections)
         .map(|outlined| {
             let title = if outlined.title.trim().is_empty() {
                 speech::say("heading-untitled")

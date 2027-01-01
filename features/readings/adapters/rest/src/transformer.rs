@@ -141,7 +141,7 @@ pub(crate) fn to_reading_copy_dto(
 
 fn to_extent_dto(extent: Extent) -> ExtentDTO {
     match extent {
-        Extent::Book => ExtentDTO::Book,
+        Extent::Work => ExtentDTO::Work,
         Extent::Sections(count) => ExtentDTO::Sections { count },
         Extent::Scenes(count) => ExtentDTO::Scenes { count },
     }

@@ -21,7 +21,7 @@ pub fn scene_margin(scene: SceneId, desk: WritingDesk) -> impl IntoView {
     let renaming = Memo::new(move |_| scene.with_value(|scene| desk.margin.is_renaming(scene)));
 
     html::div().class("scene-margin").child((
-        (desk.side == Side::Book).then(|| grip(scene, desk)),
+        (desk.side == Side::Work).then(|| grip(scene, desk)),
         move || match renaming.get() {
             true => renaming_field(scene.get_value(), desk).into_any(),
             false => scene_label(scene.get_value(), desk).into_any(),
@@ -37,7 +37,7 @@ pub fn scene_margin(scene: SceneId, desk: WritingDesk) -> impl IntoView {
     ))
 }
 
-/// The grip a scene in the book is dragged by to move it.
+/// The grip a scene in the work is dragged by to move it.
 fn grip(scene: StoredValue<SceneId>, desk: WritingDesk) -> impl IntoView {
     html::button()
         .r#type("button")
@@ -52,7 +52,7 @@ fn grip(scene: StoredValue<SceneId>, desk: WritingDesk) -> impl IntoView {
         .child(icons::mark(Icon::Grip))
 }
 
-/// What may be done with a scene: renamed, taken out of the book or brought in, shared,
+/// What may be done with a scene: renamed, taken out of the work or brought in, shared,
 /// moved into the trash.
 fn scene_actions(scene: StoredValue<SceneId>, desk: WritingDesk) -> AnyView {
     (
@@ -60,7 +60,7 @@ fn scene_actions(scene: StoredValue<SceneId>, desk: WritingDesk) -> AnyView {
             desk.margin.start_renaming(scene.get_value())
         }),
         match desk.side {
-            Side::Book => margin_menu::item("menu-take-out", false, move || {
+            Side::Work => margin_menu::item("menu-take-out", false, move || {
                 desk.margin.close();
                 let out = SceneMove::to(desk.structure, scene.get_value(), None);
                 crate::writing::scene_moves::moved(desk, vec![out]);
@@ -71,7 +71,7 @@ fn scene_actions(scene: StoredValue<SceneId>, desk: WritingDesk) -> AnyView {
             })
             .into_any(),
         },
-        (desk.side == Side::Book).then(|| {
+        (desk.side == Side::Work).then(|| {
             margin_menu::item("menu-share-copy", false, move || {
                 desk.margin.close();
                 desk.sharing.ask(ChosenAtFirst::Scene(scene.get_value()));

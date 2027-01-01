@@ -337,7 +337,7 @@ async fn a_scene_attached_in_the_outline_is_not_an_appearance() {
     // then: nothing appears there
     assert!(
         wired.places_of_idea("idea_1").await.is_empty(),
-        "only ideas are subjects; a scene placed in a section is the book, not a note about it"
+        "only ideas are subjects; a scene placed in a section is the work, not a note about it"
     );
 }
 

@@ -32,7 +32,7 @@ fn shape(outline: &Outline) -> Vec<String> {
         .collect()
 }
 
-fn a_book() -> Outline {
+fn a_work() -> Outline {
     an_outline(vec![
         a_section("one", None),
         a_section("one_a", Some("one")),
@@ -80,7 +80,7 @@ fn scene(id: &str) -> AttachmentDTO {
 #[test]
 fn a_section_added_after_another_lands_beside_it_and_the_version_moves_on() {
     // when: a section is added after another
-    let outline = a_book()
+    let outline = a_work()
         .taken_in(OutlineEventDTO::SectionAdded {
             section: "one_ab".to_owned(),
             under: Some("one".to_owned()),
@@ -109,7 +109,7 @@ fn a_section_added_after_another_lands_beside_it_and_the_version_moves_on() {
 #[test]
 fn a_section_retitled_keeps_its_place() {
     // when: a section is retitled
-    let outline = a_book()
+    let outline = a_work()
         .taken_in(OutlineEventDTO::SectionRetitled {
             section: "one_b".to_owned(),
             title: "The middle".to_owned(),
@@ -118,13 +118,13 @@ fn a_section_retitled_keeps_its_place() {
 
     // then: it carries the new title where it was
     assert_eq!(titled(&outline, "one_b"), "The middle");
-    assert_eq!(shape(&outline), shape(&a_book()));
+    assert_eq!(shape(&outline), shape(&a_work()));
 }
 
 #[test]
 fn a_section_moved_takes_what_is_inside_it_along() {
     // when: a section with sections inside is moved after the next
-    let outline = a_book()
+    let outline = a_work()
         .taken_in(OutlineEventDTO::SectionMoved {
             section: "one".to_owned(),
             under: None,
@@ -142,7 +142,7 @@ fn a_section_moved_takes_what_is_inside_it_along() {
 #[test]
 fn a_section_promoted_adopts_the_siblings_after_it() {
     // when: a middle child is promoted
-    let outline = a_book()
+    let outline = a_work()
         .taken_in(OutlineEventDTO::SectionPromoted {
             section: "one_b".to_owned(),
         })
@@ -158,7 +158,7 @@ fn a_section_promoted_adopts_the_siblings_after_it() {
 #[test]
 fn a_section_demoted_goes_last_into_the_one_before_it() {
     // when: a section is demoted
-    let outline = a_book()
+    let outline = a_work()
         .taken_in(OutlineEventDTO::SectionDemoted {
             section: "two".to_owned(),
         })
@@ -180,7 +180,7 @@ fn a_section_demoted_goes_last_into_the_one_before_it() {
 #[test]
 fn a_section_removed_leaves_what_was_inside_it_in_its_place() {
     // when: a top section with sections inside is removed
-    let outline = a_book()
+    let outline = a_work()
         .taken_in(OutlineEventDTO::SectionRemoved {
             section: "one".to_owned(),
         })
@@ -192,15 +192,15 @@ fn a_section_removed_leaves_what_was_inside_it_in_its_place() {
 
 #[test]
 fn something_attached_leaves_where_it_was_and_lands_after_its_neighbour() {
-    // given: a book with two scenes in one section and one in another
-    let book = with_scenes(
-        with_scenes(a_book(), "one_a", &["scene_1", "scene_2"]),
+    // given: a work with two scenes in one section and one in another
+    let work = with_scenes(
+        with_scenes(a_work(), "one_a", &["scene_1", "scene_2"]),
         "two",
         &["scene_3"],
     );
 
     // when: a scene of the first is attached after the one in the other
-    let outline = book
+    let outline = work
         .taken_in(OutlineEventDTO::Attached {
             attachment: scene("scene_1"),
             to: "two".to_owned(),
@@ -219,11 +219,11 @@ fn something_attached_leaves_where_it_was_and_lands_after_its_neighbour() {
 
 #[test]
 fn something_detached_leaves_and_what_is_not_there_does_not_fit() {
-    // given: a book with a scene attached
-    let book = with_scenes(a_book(), "one", &["scene_1"]);
+    // given: a work with a scene attached
+    let work = with_scenes(a_work(), "one", &["scene_1"]);
 
     // when: it is detached
-    let outline = book
+    let outline = work
         .clone()
         .taken_in(OutlineEventDTO::Detached {
             attachment: scene("scene_1"),
@@ -235,7 +235,7 @@ fn something_detached_leaves_and_what_is_not_there_does_not_fit() {
     assert!(attached(&outline, "one").is_empty());
     // and: detaching a scene not there does not fit
     assert_eq!(
-        book.taken_in(OutlineEventDTO::Detached {
+        work.taken_in(OutlineEventDTO::Detached {
             attachment: scene("scene_9"),
             from: "one".to_owned(),
         }),
@@ -247,17 +247,17 @@ fn something_detached_leaves_and_what_is_not_there_does_not_fit() {
 fn a_change_to_a_section_not_there_or_an_outline_started_or_discarded_does_not_fit() {
     // expect: a change to a section not there does not fit
     assert_eq!(
-        a_book().taken_in(OutlineEventDTO::SectionRemoved {
+        a_work().taken_in(OutlineEventDTO::SectionRemoved {
             section: "nowhere".to_owned(),
         }),
         None
     );
     // and: neither does a start nor a discarding of an open outline
     assert_eq!(
-        a_book().taken_in(OutlineEventDTO::Started {
+        a_work().taken_in(OutlineEventDTO::Started {
             project: "project_1".to_owned()
         }),
         None
     );
-    assert_eq!(a_book().taken_in(OutlineEventDTO::Discarded), None);
+    assert_eq!(a_work().taken_in(OutlineEventDTO::Discarded), None);
 }

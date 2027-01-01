@@ -225,7 +225,7 @@ impl OutlineTree {
             tray::laid_out(
                 self.manuscript().into_any(),
                 crate::outline::waiting::kept(self).into_any(),
-                move || crate::outline::waiting::not_in_the_book(outline),
+                move || crate::outline::waiting::not_in_the_work(outline),
             ),
         ))
     }

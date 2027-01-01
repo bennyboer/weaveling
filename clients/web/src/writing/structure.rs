@@ -20,7 +20,7 @@ use crate::writing::scene_copies::SceneCopies;
 use crate::writing::shaping::{Intent, Naming, Spot};
 use outline_contract::OutlineEventDTO;
 
-/// The book's outline as the writing view holds it, and the changes made to it.
+/// The work's outline as the writing view holds it, and the changes made to it.
 /// It shows no scene that lies in the trash, though the outline keeps its place.
 /// Every question it answers is tracked, so a view that asks one is drawn again when the outline
 /// changes. An act that only decides on the outline as it stands asks inside `untrack`.
@@ -74,7 +74,7 @@ impl Structure {
                 working
                     .shown()
                     .filter(|_| in_the_trash.is_known())
-                    .map(|book| in_the_trash.left_out_of(book))
+                    .map(|work| in_the_trash.left_out_of(work))
             }),
             unanswered,
             added,
@@ -120,8 +120,8 @@ impl Structure {
         self.unanswered.try_get_untracked().unwrap_or(true)
     }
 
-    /// Whether every change the author made to the book was answered by the server,
-    /// so the book shows what the server holds. It is followed as changes go out and are answered.
+    /// Whether every change the author made to the work was answered by the server,
+    /// so the work shows what the server holds. It is followed as changes go out and are answered.
     pub fn settled(self) -> bool {
         !self.unanswered.try_get().unwrap_or(true)
     }
@@ -153,18 +153,18 @@ impl Structure {
     }
 
     pub fn is_unshaped(self) -> bool {
-        self.read(|book| book.sections.top().is_empty())
+        self.read(|work| work.sections.top().is_empty())
             .unwrap_or(false)
     }
 
     /// Each section with how deep it is nested, in reading order.
     pub fn sections(self) -> Vec<(usize, Section)> {
-        self.read(|book| {
-            book.sections
+        self.read(|work| {
+            work.sections
                 .reading_order()
                 .into_iter()
                 .filter_map(|(depth, section)| {
-                    book.sections
+                    work.sections
                         .placement_of(section)
                         .map(|placed| (depth, placed))
                 })
@@ -174,17 +174,17 @@ impl Structure {
     }
 
     pub fn scenes_of(self, section: &SectionId) -> Vec<SceneId> {
-        self.read(|book| book.scenes_of(section))
+        self.read(|work| work.scenes_of(section))
             .unwrap_or_default()
     }
 
     pub fn ideas_of(self, section: &SectionId) -> Vec<IdeaId> {
-        self.read(|book| book.ideas_of(section)).unwrap_or_default()
+        self.read(|work| work.ideas_of(section)).unwrap_or_default()
     }
 
     pub fn section_holding(self, scene: &SceneId) -> Option<SectionId> {
-        self.read(|book| {
-            book.sections
+        self.read(|work| {
+            work.sections
                 .section_holding(&Attachment::Scene(scene.clone()))
                 .cloned()
         })
@@ -192,57 +192,57 @@ impl Structure {
     }
 
     pub fn has_children(self, section: &SectionId) -> bool {
-        self.read(|book| !book.sections.children_of(section).is_empty())
+        self.read(|work| !work.sections.children_of(section).is_empty())
             .unwrap_or(false)
     }
 
     pub fn top_level(self) -> Vec<SectionId> {
-        self.read(|book| book.sections.top().to_vec())
+        self.read(|work| work.sections.top().to_vec())
             .unwrap_or_default()
     }
 
     pub fn first_section(self) -> Option<SectionId> {
-        self.read(|book| book.sections.top().first().cloned())
+        self.read(|work| work.sections.top().first().cloned())
             .flatten()
     }
 
     pub fn title_of(self, section: &SectionId) -> Option<String> {
-        self.read(|book| book.sections.title_of(section).cloned())
+        self.read(|work| work.sections.title_of(section).cloned())
             .flatten()
     }
 
     /// The section and every section inside it, in reading order.
     pub fn sections_within(self, section: &SectionId) -> Vec<SectionId> {
-        self.read(|book| book.sections.within(section).into_iter().cloned().collect())
+        self.read(|work| work.sections.within(section).into_iter().cloned().collect())
             .unwrap_or_default()
     }
 
     /// The scenes of the section and of every section inside it, in reading order.
     pub fn scenes_within(self, section: &SectionId) -> Vec<SceneId> {
-        self.read(|book| {
-            book.sections
+        self.read(|work| {
+            work.sections
                 .within(section)
                 .into_iter()
-                .flat_map(|within| book.scenes_of(within))
+                .flat_map(|within| work.scenes_of(within))
                 .collect()
         })
         .unwrap_or_default()
     }
 
     pub fn every_scene(self) -> Vec<SceneId> {
-        self.read(|book| {
-            book.sections
+        self.read(|work| {
+            work.sections
                 .reading_order()
                 .into_iter()
-                .flat_map(|(_, section)| book.scenes_of(section))
+                .flat_map(|(_, section)| work.scenes_of(section))
                 .collect()
         })
         .unwrap_or_default()
     }
 
     pub fn last_section(self) -> Option<SectionId> {
-        self.read(|book| {
-            book.sections
+        self.read(|work| {
+            work.sections
                 .reading_order()
                 .last()
                 .map(|(_, section)| (*section).clone())
@@ -256,21 +256,21 @@ impl Structure {
     }
 
     pub fn parent_of(self, section: &SectionId) -> Option<SectionId> {
-        self.read(|book| book.sections.parent_of(section).cloned())
+        self.read(|work| work.sections.parent_of(section).cloned())
             .flatten()
     }
 
-    /// How many sections a section lies inside; nought for one not in the book.
+    /// How many sections a section lies inside; nought for one not in the work.
     pub fn depth_of(self, section: &SectionId) -> usize {
-        self.read(|book| book.sections.depth_of(section))
+        self.read(|work| work.sections.depth_of(section))
             .flatten()
             .unwrap_or(0)
     }
 
     /// The last section within a section, read in order: the section itself when nothing lies inside it.
     pub fn end_of_block(self, section: &SectionId) -> Option<SectionId> {
-        self.read(|book| {
-            book.sections
+        self.read(|work| {
+            work.sections
                 .within(section)
                 .last()
                 .map(|end| (*end).clone())
@@ -279,24 +279,24 @@ impl Structure {
     }
 
     pub fn id(self) -> Option<OutlineId> {
-        self.read(|book| book.id.clone())
+        self.read(|work| work.id.clone())
     }
 
     pub fn holds(self, scene: &SceneId) -> bool {
-        self.read(|book| book.holds(&Attachment::Scene(scene.clone())))
+        self.read(|work| work.holds(&Attachment::Scene(scene.clone())))
             .unwrap_or(false)
     }
 
     pub fn can_nest(self, section: &SectionId) -> bool {
-        self.read(|book| book.can_demote(section)).unwrap_or(false)
+        self.read(|work| work.can_demote(section)).unwrap_or(false)
     }
 
     pub fn can_lift(self, section: &SectionId) -> bool {
-        self.read(|book| book.can_promote(section)).unwrap_or(false)
+        self.read(|work| work.can_promote(section)).unwrap_or(false)
     }
 
     pub fn is_pinned(self, idea: &IdeaId) -> bool {
-        self.read(|book| book.holds(&Attachment::Idea(idea.clone())))
+        self.read(|work| work.holds(&Attachment::Idea(idea.clone())))
             .unwrap_or(false)
     }
 
@@ -407,7 +407,7 @@ impl Structure {
         })
     }
 
-    /// The project's scenes that lie in the trash, which the book leaves out.
+    /// The project's scenes that lie in the trash, which the work leaves out.
     pub fn in_the_trash(self) -> InTheTrash {
         self.in_the_trash
     }

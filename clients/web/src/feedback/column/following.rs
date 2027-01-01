@@ -11,7 +11,7 @@ use crate::feedback::service;
 use crate::feedback::service::Asked;
 use crate::feedback::thread;
 use crate::readings;
-use crate::readings::model::Book;
+use crate::readings::model::Work;
 
 impl FeedbackColumn {
     /// Takes in what is heard about the copy's feedback: what went is dropped, what changed is asked for,
@@ -103,7 +103,7 @@ impl FeedbackColumn {
             let Some(About::ReadingCopy { place, .. }) = place else {
                 return false;
             };
-            if self.book.with(Option::is_none) {
+            if self.work.with(Option::is_none) {
                 return false;
             }
             _ = request_animation_frame(move || {
@@ -137,18 +137,18 @@ impl FeedbackColumn {
         crate::feedback::column::following::marked_in_the_text(
             DRAFTS_IN_THE_TEXT,
             self.drafts,
-            self.book,
+            self.work,
         );
         crate::feedback::column::following::marked_in_the_text(
             GIVEN_IN_THE_TEXT,
             not_done,
-            self.book,
+            self.work,
         );
-        crate::feedback::column::following::marked_in_the_text(DONE_IN_THE_TEXT, done, self.book);
+        crate::feedback::column::following::marked_in_the_text(DONE_IN_THE_TEXT, done, self.work);
         crate::feedback::column::following::marked_in_the_text(
             REMARKS_IN_THE_TEXT,
             self.remarks,
-            self.book,
+            self.work,
         );
     }
 }
@@ -189,7 +189,7 @@ const REMARKS_IN_THE_TEXT: &str = "feedback-remark";
 pub(super) fn marked_in_the_text(
     name: &'static str,
     pieces: Memo<Vec<Feedback>>,
-    book: RwSignal<Option<Book>>,
+    work: RwSignal<Option<Work>>,
 ) {
     Effect::new(move |_| {
         let places: Vec<ReadingCopyPlace> = pieces.with(|pieces| {
@@ -201,7 +201,7 @@ pub(super) fn marked_in_the_text(
                 })
                 .collect()
         });
-        book.track();
+        work.track();
         _ = request_animation_frame(move || {
             let words: Vec<_> = places
                 .iter()

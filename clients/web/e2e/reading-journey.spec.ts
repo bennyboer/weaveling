@@ -1,9 +1,9 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookWithScenes } from "./support/book";
+import { aWorkWithScenes } from "./support/work";
 import { anotherAccount, letInAs } from "./support/members";
 import {
-  book,
+  work,
   feedback,
   madeForTheComment,
   onlyMade,
@@ -62,9 +62,9 @@ test("a reader member and a guest each comment on a passage, and the authors fin
   page,
   browser,
 }) => {
-  // given: an owner's book of two sections, a scene written in each
+  // given: an owner's work of two sections, a scene written in each
   await aNewProject(page, "ReadingJourney");
-  const scenes = await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 });
   const [harbour] = scenes["Part One"];
   const [market] = scenes["Part Two"];
   await openTheWritingView(page);
@@ -85,15 +85,15 @@ test("a reader member and a guest each comment on a passage, and the authors fin
     )
     .toBe(200);
 
-  // when: hedy reads the book
+  // when: hedy reads the work
   const hedys = await hedy.context.newPage();
   await hedys.goto(writing.replace(/\/write.*$/, "/read"));
   // then: she reads what was written
-  await expect(book(hedys)).toContainText("The boats came in one by one.");
+  await expect(work(hedys)).toContainText("The boats came in one by one.");
 
   // when: she comments on a passage, the comment going into a copy made for it
   await selecting(hedys, "boats", "came");
-  await book(hedys).getByRole("button", { name: "Comment", exact: true }).click();
+  await work(hedys).getByRole("button", { name: "Comment", exact: true }).click();
   const asked = madeForTheComment(hedys);
   await asked.getByRole("textbox", { name: "Name of the copy" }).fill("Hedy's reading");
   await asked.getByRole("textbox", { name: "Your comment" }).click();
@@ -142,12 +142,12 @@ test("a reader member and a guest each comment on a passage, and the authors fin
   await priyas.getByRole("link", { name: "Start reading" }).click();
   // then: she reads both sections shared
   await expect(priyas).toHaveURL(/\/guest\/reading$/);
-  await expect(book(priyas)).toContainText("The boats came in one by one.");
-  await expect(book(priyas)).toContainText("Everybody bought the fish.");
+  await expect(work(priyas)).toContainText("The boats came in one by one.");
+  await expect(work(priyas)).toContainText("Everybody bought the fish.");
 
   // when: she comments on a passage in the second section
   await selecting(priyas, "bought", "fish");
-  await book(priyas).getByRole("button", { name: "Comment", exact: true }).click();
+  await work(priyas).getByRole("button", { name: "Comment", exact: true }).click();
   await expect(feedback(priyas).getByRole("textbox", { name: "Your comment" })).toBeFocused();
   await priyas.keyboard.type("Which fish?");
   await priyas.keyboard.press("ControlOrMeta+Enter");

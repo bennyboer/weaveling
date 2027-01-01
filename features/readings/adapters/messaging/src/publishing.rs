@@ -38,7 +38,7 @@ fn to_event_dto(event: &ReadingCopyEvent) -> Option<ReadingCopyEventDTO> {
 
 fn to_extent_dto(extent: Extent) -> ExtentDTO {
     match extent {
-        Extent::Book => ExtentDTO::Book,
+        Extent::Work => ExtentDTO::Work,
         Extent::Sections(count) => ExtentDTO::Sections { count },
         Extent::Scenes(count) => ExtentDTO::Scenes { count },
     }
@@ -169,7 +169,7 @@ mod tests {
         let snapshot = ReadingCopyEvent::Snapshotted {
             project: ProjectLink::from("project_loom"),
             name: a_name("For Lena"),
-            extent: Extent::Book,
+            extent: Extent::Work,
             times: times(),
             made_by: Agent::Local,
             made_at: AT,

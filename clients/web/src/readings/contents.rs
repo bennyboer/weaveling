@@ -6,7 +6,7 @@ use web_sys::{ScrollIntoViewOptions, ScrollLogicalPosition};
 
 use crate::feedback::column::Commenting;
 use crate::outline::model::SectionId;
-use crate::readings::model::{Book, OutlinedSection};
+use crate::readings::model::{OutlinedSection, Work};
 use crate::shared::components::drawer;
 use crate::shared::components::drawer::{Drawer, Edge, Inside};
 use crate::shared::components::icons;
@@ -40,25 +40,25 @@ pub(crate) struct Contents {
 }
 
 impl Contents {
-    pub(crate) fn of(book: RwSignal<Option<Book>>, rail: Drawer, commenting: Commenting) -> Self {
+    pub(crate) fn of(work: RwSignal<Option<Work>>, rail: Drawer, commenting: Commenting) -> Self {
         let folded = RwSignal::new(HashSet::<SectionId>::new());
         let nesting = Memo::new(move |_| {
-            book.with(|held| {
+            work.with(|held| {
                 held.as_ref()
                     .map(|held| crate::readings::contents::nesting_in(&held.sections))
                     .unwrap_or_default()
             })
         });
         let not_done = Memo::new(move |_| {
-            book.get()
-                .map(|book| commenting.not_done_by_section(&book))
+            work.get()
+                .map(|work| commenting.not_done_by_section(&work))
                 .unwrap_or_default()
         });
         let listed = Memo::new(move |_| {
             let nesting = nesting.get();
             not_done.with(|not_done| {
                 folded.with(|folded| {
-                    book.with(|held| {
+                    work.with(|held| {
                         let sections = held.as_ref().map_or(&[][..], |held| &held.sections[..]);
 
                         crate::readings::contents::listed_in(sections, &nesting, folded, not_done)
@@ -262,7 +262,7 @@ fn listed_in(
 
 /// Brings a section's heading to the top, and puts the contents away where they lie over the text.
 fn go_to(section: &SectionId, rail: Drawer) {
-    let heading_id = crate::readings::book_text::heading_id(section);
+    let heading_id = crate::readings::work_text::heading_id(section);
     if let Some(heading) = document().get_element_by_id(&heading_id) {
         let at_the_top = ScrollIntoViewOptions::new();
         at_the_top.set_block(ScrollLogicalPosition::Start);

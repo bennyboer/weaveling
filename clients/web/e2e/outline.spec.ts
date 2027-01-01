@@ -1,6 +1,6 @@
 import { test, expect, keepingNoLanguageForTheAccount, type Page } from "./support/test";
 
-import { aBookWithScenes } from "./support/book";
+import { aWorkWithScenes } from "./support/work";
 import { aLooseScene, aNewProject, API, captureIdea, openTheOutline, openThePool, sceneCatalogued } from "./support/shell";
 
 const manuscript = (page: Page) =>
@@ -85,14 +85,14 @@ test("the switcher offers the outline beside the board and the pool", async ({
   ).toHaveClass(/here/);
 });
 
-test("a book starts with nothing in it", async ({ page }) => {
+test("a work starts with nothing in it", async ({ page }) => {
   // given: a new project
   await aNewProject(page, "Empty");
 
   // when: its outline is opened
   await openTheOutline(page);
 
-  // then: the book has nothing in it
+  // then: the work has nothing in it
   await expect(
     page.getByText("Nothing in the work yet. Add a section to begin."),
   ).toBeVisible();
@@ -155,7 +155,7 @@ test("reordering moves sections without rewriting their titles", async ({
   // when: the last is moved up
   await page.getByRole("textbox", { name: "Section Kapitel 3" }).click();
   await page.keyboard.press("Alt+ArrowUp");
-  // then: the book is saved in the new order
+  // then: the work is saved in the new order
   await expect
     .poll(() => savedTitles(page))
     .toEqual(["Kapitel 1", "Kapitel 3", "Kapitel 2"]);
@@ -598,7 +598,7 @@ test("a section cannot be dragged inside itself", async ({ page }) => {
   // then: no landing is offered
   await expect(
     page.locator(".row.nesting, .row.above, .row.below"),
-    "a book cannot contain itself, so no landing may be offered",
+    "a work cannot contain itself, so no landing may be offered",
   ).toHaveCount(0);
   // when: it is let go
   await page.mouse.up();
@@ -674,7 +674,7 @@ test("the connector under the last child stops at its own row", async ({
   }
 });
 
-test("folding a section hides what is inside it without changing the book", async ({
+test("folding a section hides what is inside it without changing the work", async ({
   page,
 }) => {
   // given: a section with another nested inside
@@ -697,7 +697,7 @@ test("folding a section hides what is inside it without changing the book", asyn
   // when: the page is reloaded
   await page.reload();
 
-  // then: the book is unchanged
+  // then: the work is unchanged
   await expect
     .poll(() => shape(page))
     .toBe(
@@ -922,17 +922,17 @@ test("a title being typed survives a slower answer about another section", async
 test.describe("a chapter far longer than the window", () => {
   test.describe.configure({ mode: "serial" });
 
-  const book = { at: "", scenes: [] as string[] };
+  const work = { at: "", scenes: [] as string[] };
 
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(180_000);
     const page = await browser.newPage();
     await keepingNoLanguageForTheAccount(page.context());
     await aNewProject(page, "LongChapter");
-    book.scenes = (await aBookWithScenes(page, { "Part One": 250 }))[
+    work.scenes = (await aWorkWithScenes(page, { "Part One": 250 }))[
       "Part One"
     ];
-    book.at = new URL(page.url()).pathname;
+    work.at = new URL(page.url()).pathname;
     await page.close();
   });
 
@@ -946,7 +946,7 @@ test.describe("a chapter far longer than the window", () => {
     page,
   }) => {
     // when: the outline of a far longer chapter is opened
-    await page.goto(book.at);
+    await page.goto(work.at);
     await openTheOutline(page);
 
     // then: only the leaves near the window are drawn, a far group standing in its place
@@ -964,7 +964,7 @@ test.describe("a chapter far longer than the window", () => {
 
     // then: its leaves are drawn, and neither it nor the outline changes height
     await expect(group(page, 2).locator(".leaf")).toHaveCount(50);
-    await expect(leafOf(page, book.scenes[149])).toBeVisible();
+    await expect(leafOf(page, work.scenes[149])).toBeVisible();
     expect(
       Math.abs((await group(page, 2).boundingBox())!.height - waiting),
       "a group must not change height as it is drawn, or the outline jumps under the reader",
@@ -981,10 +981,10 @@ test.describe("a chapter far longer than the window", () => {
     page,
   }) => {
     // given: the outline of a far longer chapter, a leaf near the top focused
-    await page.goto(book.at);
+    await page.goto(work.at);
     await openTheOutline(page);
     await expect(group(page, 1)).not.toHaveClass(/waiting/);
-    await leafOf(page, book.scenes[0]).focus();
+    await leafOf(page, work.scenes[0]).focus();
 
     // when: the outline is scrolled to the bottom
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
@@ -997,7 +997,7 @@ test.describe("a chapter far longer than the window", () => {
       group(page, 0),
       "taking down the leaf with the cursor would drop the focus",
     ).not.toHaveClass(/waiting/);
-    await expect(leafOf(page, book.scenes[0])).toBeFocused();
+    await expect(leafOf(page, work.scenes[0])).toBeFocused();
   });
 });
 

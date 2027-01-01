@@ -13,7 +13,7 @@ use crate::feedback::composer::Composing;
 use crate::feedback::model::{About, CommentBlock, FeedbackKind, ReadingCopyPlace};
 use crate::feedback::service as feedback;
 use crate::projects::model::ProjectId;
-use crate::readings::model::{Book, Text};
+use crate::readings::model::{Text, Work};
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::readings::service;
 use crate::readings::service::CopyToMake;
@@ -36,16 +36,16 @@ const KEPT_FOR_DAYS: i64 = 90;
 
 /// Once a comment or a remark is begun on the live work, asks to make a reading copy of the whole work for it,
 /// as feedback is kept in a copy: the live work keeps changing.
-pub fn asked(slug: String, commenting: Commenting, book: RwSignal<Option<Book>>) -> impl IntoView {
+pub fn asked(slug: String, commenting: Commenting, work: RwSignal<Option<Work>>) -> impl IntoView {
     let begun = commenting.begun_on_the_live_work();
     let slug = StoredValue::new(slug);
 
     move || {
         begun.get().map(|(place, kind)| {
             let copy_for_feedback = untrack(|| {
-                let new_copy = NewCopy::for_feedback(slug.get_value(), place, kind, book);
+                let new_copy = NewCopy::for_feedback(slug.get_value(), place, kind, work);
 
-                CopyForFeedback::begun_at(new_copy, begun, book)
+                CopyForFeedback::begun_at(new_copy, begun, work)
             });
 
             view! { <Portal>{copy_for_feedback.view()}</Portal> }
@@ -59,7 +59,7 @@ pub fn asked(slug: String, commenting: Commenting, book: RwSignal<Option<Book>>)
 struct CopyForFeedback {
     new_copy: NewCopy,
     begun: RwSignal<Option<(ReadingCopyPlace, FeedbackKind)>>,
-    book: RwSignal<Option<Book>>,
+    work: RwSignal<Option<Work>>,
     failed: Refused,
     making: Act<Vec<CommentBlock>>,
 }
@@ -83,7 +83,7 @@ impl NewCopy {
         slug: String,
         place: ReadingCopyPlace,
         kind: FeedbackKind,
-        book: RwSignal<Option<Book>>,
+        work: RwSignal<Option<Work>>,
     ) -> Self {
         let now = OffsetDateTime::now_utc();
         let here = UtcOffset::current_local_offset().unwrap_or(UtcOffset::UTC);
@@ -95,7 +95,7 @@ impl NewCopy {
         );
         let seen = match &place {
             ReadingCopyPlace::Passage { scene, .. } => {
-                book.with_untracked(|held| held.as_ref().and_then(|held| held.text_of(scene)))
+                work.with_untracked(|held| held.as_ref().and_then(|held| held.text_of(scene)))
             }
             _ => None,
         };
@@ -133,7 +133,7 @@ impl CopyForFeedback {
     fn begun_at(
         new_copy: NewCopy,
         begun: RwSignal<Option<(ReadingCopyPlace, FeedbackKind)>>,
-        book: RwSignal<Option<Book>>,
+        work: RwSignal<Option<Work>>,
     ) -> Self {
         let kind = new_copy.kind;
         let failed = Refused::new();
@@ -167,7 +167,7 @@ impl CopyForFeedback {
         Self {
             new_copy,
             begun,
-            book,
+            work,
             failed,
             making,
         }
@@ -196,7 +196,7 @@ impl CopyForFeedback {
                 html::div().class("about").child(
                     self.new_copy
                         .place
-                        .with_value(|place| column::what_about(place, self.book)),
+                        .with_value(|place| column::what_about(place, self.work)),
                 ),
                 self.name_field(),
                 self.times(),
@@ -275,7 +275,7 @@ async fn drafted_in_a_new_copy(asked: Asked) -> Result<(ReadingCopyId, bool), Ap
     let made = service::make_copy(CopyToMake {
         project: asked.project,
         name: asked.name.trim().to_owned(),
-        shared: SharedDTO::Book,
+        shared: SharedDTO::Work,
         open_until: asked.open_until,
         deleted_on: asked.deleted_on,
     })
@@ -313,7 +313,7 @@ fn moved_said(kind: FeedbackKind) -> String {
 fn kept_where(
     place: ReadingCopyPlace,
     seen: Option<&Text>,
-    frozen: Option<&Book>,
+    frozen: Option<&Work>,
 ) -> (ReadingCopyPlace, bool) {
     let ReadingCopyPlace::Passage { scene, .. } = &place else {
         return (place, false);

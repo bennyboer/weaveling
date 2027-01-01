@@ -10,7 +10,7 @@ use crate::writing::writing_in::WritingIn;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Counted {
     Section,
-    Book,
+    Work,
 }
 
 #[derive(Clone, Copy)]
@@ -79,8 +79,8 @@ impl WordCount {
     pub fn toggle(self) {
         self.counted.update(|counted| {
             *counted = match counted {
-                Counted::Section => Counted::Book,
-                Counted::Book => Counted::Section,
+                Counted::Section => Counted::Work,
+                Counted::Work => Counted::Section,
             }
         });
     }
@@ -96,7 +96,7 @@ impl WordCount {
 
     pub fn words(self) -> usize {
         let scenes = match self.counted() {
-            Counted::Book => self.structure.every_scene(),
+            Counted::Work => self.structure.every_scene(),
             Counted::Section => self
                 .writing_in
                 .section()

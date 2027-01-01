@@ -1,10 +1,10 @@
 import { test, expect, type Page } from "./support/test";
 
 import { ADA, HER_PASSWORD, aServerWithAccounts, signIn } from "./support/accounts";
-import { aBookShaped, aBookWithScenes } from "./support/book";
+import { aWorkShaped, aWorkWithScenes } from "./support/work";
 import { followedOn, routingLive } from "./support/live";
 import {
-  book,
+  work,
   feedback,
   feedbackTab,
   madeForTheComment,
@@ -48,8 +48,8 @@ const contentsTab = (page: Page) =>
   page.locator('.drawer-tab[aria-controls="reading-contents"]');
 
 /// A chapter with two scenes, and a part under it with one, each scene with nothing written yet.
-async function aBookOfThreeScenes(page: Page) {
-  const { outline, ids } = await aBookShaped(page, [
+async function aWorkOfThreeScenes(page: Page) {
+  const { outline, ids } = await aWorkShaped(page, [
     { title: "Morning" },
     { title: "The market", under: "Morning" },
   ]);
@@ -77,10 +77,10 @@ async function aBookOfThreeScenes(page: Page) {
   return placed;
 }
 
-/// A book of three scenes, written in the writing view: one with words in italics, one plain, and one in bold.
-async function aBookWritten(page: Page, named: string) {
+/// A work of three scenes, written in the writing view: one with words in italics, one plain, and one in bold.
+async function aWorkWritten(page: Page, named: string) {
   const title = await aNewProject(page, named);
-  const placed = await aBookOfThreeScenes(page);
+  const placed = await aWorkOfThreeScenes(page);
   await openTheWritingView(page);
 
   await scene(page, placed.harbour).click();
@@ -103,36 +103,36 @@ async function aBookWritten(page: Page, named: string) {
   return { title, placed };
 }
 
-test("the reading view shows the book as it was written, with its sections and scenes", async ({
+test("the reading view shows the work as it was written, with its sections and scenes", async ({
   page,
 }) => {
-  // given: a book written in the writing view
-  const { title } = await aBookWritten(page, "Reading");
+  // given: a work written in the writing view
+  const { title } = await aWorkWritten(page, "Reading");
 
   // when: its reading view is opened
   await openTheReadingView(page);
 
-  // then: the book is shown under its project's name
+  // then: the work is shown under its project's name
   await expect(
-    book(page).getByRole("heading", { level: 1, name: title }),
+    work(page).getByRole("heading", { level: 1, name: title }),
   ).toBeVisible();
   // and: its sections are headings at their depth
   await expect(
-    book(page).getByRole("heading", { level: 2, name: "Morning" }),
+    work(page).getByRole("heading", { level: 2, name: "Morning" }),
   ).toBeVisible();
   await expect(
-    book(page).getByRole("heading", { level: 3, name: "The market" }),
+    work(page).getByRole("heading", { level: 3, name: "The market" }),
   ).toBeVisible();
   // and: its scenes are shown with their marks
-  await expect(book(page)).toContainText(
+  await expect(work(page)).toContainText(
     "The boats came in one by one, their lamps swinging.",
   );
-  await expect(book(page).locator("em")).toHaveText("one by one");
-  await expect(book(page).locator("strong")).toHaveText(
+  await expect(work(page).locator("em")).toHaveText("one by one");
+  await expect(work(page).locator("strong")).toHaveText(
     "Everybody bought the fish.",
   );
   // and: a break stands between the two scenes of the chapter, and nowhere else
-  await expect(book(page).getByRole("separator")).toHaveCount(1);
+  await expect(work(page).getByRole("separator")).toHaveCount(1);
   // and: the Read tab is the one shown
   await expect(
     views(page).getByRole("link", { name: "Read", exact: true }),
@@ -142,9 +142,9 @@ test("the reading view shows the book as it was written, with its sections and s
 test("the contents name only the sections, and lead to them", async ({
   page,
 }) => {
-  // given: a written book's reading view in a short window
+  // given: a written work's reading view in a short window
   await page.setViewportSize({ width: 1200, height: 500 });
-  await aBookWritten(page, "ReadingContents");
+  await aWorkWritten(page, "ReadingContents");
   await openTheReadingView(page);
 
   // expect: the contents list the sections and no scene
@@ -158,7 +158,7 @@ test("the contents name only the sections, and lead to them", async ({
 
   // then: its heading is brought into view
   await expect(
-    book(page).getByRole("heading", { name: "The market" }),
+    work(page).getByRole("heading", { name: "The market" }),
   ).toBeInViewport();
 });
 
@@ -167,7 +167,7 @@ test("the contents are open at first, and stay as they were left apart from the 
 }) => {
   // given: a project's reading view opened for the first time
   await aNewProject(page, "ReadingDrawer");
-  await aBookShaped(page, [{ title: "Morning" }]);
+  await aWorkShaped(page, [{ title: "Morning" }]);
   await readable(page);
   await openTheReadingView(page);
 
@@ -178,7 +178,7 @@ test("the contents are open at first, and stay as they were left apart from the 
   await contentsTab(page).click();
   await expect(contents(page)).toBeHidden();
   await page.reload();
-  await expect(book(page)).toBeVisible();
+  await expect(work(page)).toBeVisible();
 
   // then: they are still closed
   await expect(contents(page)).toBeHidden();
@@ -186,7 +186,7 @@ test("the contents are open at first, and stay as they were left apart from the 
 
   // when: the writing view's contents are opened, and the reading view is opened again
   await openTheWritingView(page);
-  await page.locator('.drawer-tab[aria-controls="book-rail"]').click();
+  await page.locator('.drawer-tab[aria-controls="work-rail"]').click();
   await openTheReadingView(page);
 
   // then: the reading view's contents are still closed
@@ -196,18 +196,18 @@ test("the contents are open at first, and stay as they were left apart from the 
 test("a project whose outline was never opened reads as its name alone", async ({
   page,
 }) => {
-  // given: a new project, its book never shaped
+  // given: a new project, its work never shaped
   const title = await aNewProject(page, "ReadingEmpty");
   await readable(page);
 
   // when: its reading view is opened
   await openTheReadingView(page);
 
-  // then: the book shows its name and nothing else
+  // then: the work shows its name and nothing else
   await expect(
-    book(page).getByRole("heading", { level: 1, name: title }),
+    work(page).getByRole("heading", { level: 1, name: title }),
   ).toBeVisible();
-  await expect(book(page).getByRole("heading", { level: 2 })).toHaveCount(0);
+  await expect(work(page).getByRole("heading", { level: 2 })).toHaveCount(0);
 });
 
 const saying = (words: string) => [
@@ -223,15 +223,15 @@ const saying = (words: string) => [
   },
 ];
 
-test("a scene's text told while reading is swapped in, and the rest of the book stays as it is", async ({
+test("a scene's text told while reading is swapped in, and the rest of the work stays as it is", async ({
   page,
 }) => {
-  // given: a written book's reading view, its other scenes marked as drawn
+  // given: a written work's reading view, its other scenes marked as drawn
   const live = await routingLive(page);
-  const { placed } = await aBookWritten(page, "ReadingLiveText");
+  const { placed } = await aWorkWritten(page, "ReadingLiveText");
   await openTheReadingView(page);
   const drawn = (scene: string) =>
-    book(page).locator(`[data-scene="${scene}"]`);
+    work(page).locator(`[data-scene="${scene}"]`);
   for (const scene of [placed.harbour, placed.stalls]) {
     await drawn(scene).evaluate((held) =>
       held.setAttribute("data-drawn", "once"),
@@ -256,12 +256,12 @@ test("a scene's text told while reading is swapped in, and the rest of the book 
   }
 });
 
-test("the book's sections and title told while reading are shown as told", async ({
+test("the work's sections and title told while reading are shown as told", async ({
   page,
 }) => {
-  // given: a written book's reading view
+  // given: a written work's reading view
   const live = await routingLive(page);
-  const { placed } = await aBookWritten(page, "ReadingLiveOutline");
+  const { placed } = await aWorkWritten(page, "ReadingLiveOutline");
   await openTheReadingView(page);
 
   // when: its sections are told rearranged, the market first and the morning under it, and its title anew
@@ -290,17 +290,17 @@ test("the book's sections and title told while reading are shown as told", async
     event: { kind: "title", title: "The Loom, Again" },
   });
 
-  // then: the book is laid out as told, under its new title
-  await expect(book(page).getByRole("heading", { level: 1 })).toHaveText(
+  // then: the work is laid out as told, under its new title
+  await expect(work(page).getByRole("heading", { level: 1 })).toHaveText(
     "The Loom, Again",
   );
-  await expect(book(page).getByRole("heading", { level: 2 })).toHaveText([
+  await expect(work(page).getByRole("heading", { level: 2 })).toHaveText([
     "The market",
   ]);
-  await expect(book(page).getByRole("heading", { level: 3 })).toHaveText([
+  await expect(work(page).getByRole("heading", { level: 3 })).toHaveText([
     "Morning",
   ]);
-  await expect(book(page).locator("[data-scene]")).toHaveText([
+  await expect(work(page).locator("[data-scene]")).toHaveText([
     "Everybody bought the fish.",
     "Hedy counted them from the wall.",
     "The boats came in one by one, their lamps swinging.",
@@ -312,12 +312,12 @@ test("the book's sections and title told while reading are shown as told", async
   ]);
 });
 
-test("a scene placed in the book since it was read has the book read again", async ({
+test("a scene placed in the work since it was read has the work read again", async ({
   page,
 }) => {
-  // given: a written book's reading view
+  // given: a written work's reading view
   const live = await routingLive(page);
-  const { placed } = await aBookWritten(page, "ReadingLivePlaced");
+  const { placed } = await aWorkWritten(page, "ReadingLivePlaced");
   await openTheReadingView(page);
 
   // when: its sections are told holding a scene it was never told the text of
@@ -339,19 +339,19 @@ test("a scene placed in the book since it was read has the book read again", asy
     },
   });
 
-  // then: the book is read again
+  // then: the work is read again
   await readAgain;
 });
 
-test("a reader sees the book as its author writes it, the words and the sections", async ({
+test("a reader sees the work as its author writes it, the words and the sections", async ({
   page,
 }) => {
-  // given: a written book, its reading view open in another tab
-  const { placed } = await aBookWritten(page, "ReadingFollowed");
+  // given: a written work, its reading view open in another tab
+  const { placed } = await aWorkWritten(page, "ReadingFollowed");
   const reader = await page.context().newPage();
   await reader.goto(page.url().replace(/\/write$/, "/read"));
   await expect(
-    book(reader).getByText("Hedy counted them from the wall."),
+    work(reader).getByText("Hedy counted them from the wall."),
   ).toBeVisible();
 
   let readAgain = 0;
@@ -368,12 +368,12 @@ test("a reader sees the book as its author writes it, the words and the sections
 
   // then: the reader sees the words as they settle, without reading again
   await expect(
-    book(reader).locator(`[data-scene="${placed.wall}"]`),
+    work(reader).locator(`[data-scene="${placed.wall}"]`),
   ).toHaveText("Hedy counted them from the wall. Twice.", { timeout: 15_000 });
 
   expect(
     readAgain,
-    "a changed text is told whole, so the book is not read again",
+    "a changed text is told whole, so the work is not read again",
   ).toBe(0);
 
   // when: the author adds a chapter
@@ -385,7 +385,7 @@ test("a reader sees the book as its author writes it, the words and the sections
 
   // then: the reader sees it
   await expect(
-    book(reader).getByRole("heading", { level: 2, name: "Evening" }),
+    work(reader).getByRole("heading", { level: 2, name: "Evening" }),
   ).toBeVisible({ timeout: 15_000 });
 });
 
@@ -487,7 +487,7 @@ async function copiesListed(page: Page, names: string[]) {
 /// an older one of its section, closed and kept for good, and a newer one of the whole work, open.
 async function aReadingView(page: Page, named: string) {
   const title = await aNewProject(page, named);
-  const { ids } = await aBookShaped(page, [{ title: "Morning" }]);
+  const { ids } = await aWorkShaped(page, [{ title: "Morning" }]);
   await readable(page);
   await aCopyMade(page, {
     name: "First draft, part one",
@@ -497,7 +497,7 @@ async function aReadingView(page: Page, named: string) {
   });
   await aCopyMade(page, {
     name: "Draft for Lena",
-    shared: { kind: "book" },
+    shared: { kind: "work" },
     open_until: daysFromNow(28),
     deleted_on: daysFromNow(88),
   });
@@ -1501,7 +1501,7 @@ test("how the text reads is set up from the bar above it, kept on this device, a
   await aReadingView(page, "ReadingSetUp");
   const view = page.locator(".reading-view");
   await expect(view).toHaveAttribute("data-text-size", "medium");
-  await expect(book(page)).not.toHaveCSS("font-family", /Newsreader/);
+  await expect(work(page)).not.toHaveCSS("font-family", /Newsreader/);
 
   // when: how the text reads is opened, and larger serif text in wide, loose lines is chosen
   const aa = page.getByRole("button", { name: "How the text reads" });
@@ -1528,7 +1528,7 @@ test("how the text reads is set up from the bar above it, kept on this device, a
     await expect(view).toHaveAttribute("data-font", "serif");
     await expect(view).toHaveAttribute("data-line-width", "wide");
     await expect(view).toHaveAttribute("data-line-spacing", "loose");
-    await expect(book(page)).toHaveCSS("font-family", /Newsreader/);
+    await expect(work(page)).toHaveCSS("font-family", /Newsreader/);
   };
   await readsSo();
 
@@ -1564,7 +1564,7 @@ async function leftOffAtTheFirstBlock(page: Page, furthest: number) {
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   await page.evaluate(
     ([copy, furthest]) => {
-      const block = document.querySelector(".reading-view .book [data-scene] [data-block]")!;
+      const block = document.querySelector(".reading-view .work [data-scene] [data-block]")!;
       const place = {
         scene: block.closest("[data-scene]")!.getAttribute("data-scene"),
         block: block.getAttribute("data-block"),
@@ -1580,7 +1580,7 @@ test("a copy opened again goes back to where its reader left off, says so once, 
   page,
 }) => {
   // given: a copy being read, whose reader left off in its first section
-  await aCopyOfABookWritten(page, "ReadingLeftOff");
+  await aCopyOfAWorkWritten(page, "ReadingLeftOff");
   await leftOffAtTheFirstBlock(page, 40);
 
   // when: it is opened again
@@ -1600,14 +1600,14 @@ test("a copy opened again goes back to where its reader left off, says so once, 
 
 test("a copy opened at a piece of feedback stays there rather than going back", async ({ page }) => {
   // given: a copy being read, whose reader left off in its first section
-  await aCopyOfABookWritten(page, "ReadingLeftOffPointed");
+  await aCopyOfAWorkWritten(page, "ReadingLeftOffPointed");
   await leftOffAtTheFirstBlock(page, 40);
 
   // when: it is opened at a piece of feedback
   await page.goto(`${page.url()}?feedback=feedback_elsewhere`);
 
   // then: it says nothing of going back
-  await expect(book(page)).toBeVisible();
+  await expect(work(page)).toBeVisible();
   await expect(page.getByText("Back where you left off")).toHaveCount(0);
 });
 
@@ -1615,7 +1615,7 @@ test("a copy is marked read from its menu, and not read again, and the switcher 
   page,
 }) => {
   // given: a copy being read, part of it in sight
-  await aCopyOfABookWritten(page, "ReadingMarkedRead");
+  await aCopyOfAWorkWritten(page, "ReadingMarkedRead");
   await expect(switcher(page)).toContainText(/\d+% read/);
 
   // when: it is marked read from its menu
@@ -1686,7 +1686,7 @@ test("a copy chosen is read as it was frozen, and the live work is a choice away
   });
   expect(added.status()).toBe(201);
   await expect(
-    book(page).getByRole("heading", { level: 2, name: "Evening" }),
+    work(page).getByRole("heading", { level: 2, name: "Evening" }),
   ).toBeVisible({ timeout: 15_000 });
 
   // when: a copy is chosen
@@ -1703,10 +1703,10 @@ test("a copy chosen is read as it was frozen, and the live work is a choice away
   );
   // and: it holds the work as it stood, without the section added since
   await expect(
-    book(page).getByRole("heading", { level: 2, name: "Morning" }),
+    work(page).getByRole("heading", { level: 2, name: "Morning" }),
   ).toBeVisible();
   await expect(
-    book(page).getByRole("heading", { level: 2, name: "Evening" }),
+    work(page).getByRole("heading", { level: 2, name: "Evening" }),
   ).toHaveCount(0);
   // and: the path names it a reading copy
   await expect(page.getByRole("navigation", { name: "Path" })).toContainText(
@@ -1722,10 +1722,10 @@ test("a copy chosen is read as it was frozen, and the live work is a choice away
   // then: the live work is read, with the section added since
   await expect(page).toHaveURL(/\/read$/);
   await expect(
-    book(page).getByRole("heading", { level: 1, name: title }),
+    work(page).getByRole("heading", { level: 1, name: title }),
   ).toBeVisible();
   await expect(
-    book(page).getByRole("heading", { level: 2, name: "Evening" }),
+    work(page).getByRole("heading", { level: 2, name: "Evening" }),
   ).toBeVisible();
 });
 
@@ -1756,7 +1756,7 @@ test("on a phone, the contents start closed and open from a bar above the text, 
   // then: no tab lies over the text, the button sits above it, named
   await expect(contentsTab(page)).toBeHidden();
   const toggle = page.getByRole("button", { name: "Contents", exact: true });
-  const text = (await book(page).boundingBox())!;
+  const text = (await work(page).boundingBox())!;
   const seen = (await toggle.boundingBox())!;
   expect(seen.y, "it sits above the text").toBeLessThan(text.y);
   await expect(toggle).toHaveText("Contents");
@@ -1796,10 +1796,10 @@ test("the share dialog asks for the work's outline alone, not its whole text, to
   const outlineAsked = page.waitForRequest((asked) =>
     asked.url().includes("/api/readings/live/outline?"),
   );
-  let bookAsked = 0;
+  let workAsked = 0;
   page.on("request", (asked) => {
     if (asked.url().includes("/api/readings/live?")) {
-      bookAsked += 1;
+      workAsked += 1;
     }
   });
 
@@ -1808,8 +1808,8 @@ test("the share dialog asks for the work's outline alone, not its whole text, to
 
   // then: it asked for the outline
   await outlineAsked;
-  // and: it read no book of its own, as naming the sections needs no text
-  expect(bookAsked, "the reading view was read before the dialog opened").toBe(0);
+  // and: it read no work of its own, as naming the sections needs no text
+  expect(workAsked, "the reading view was read before the dialog opened").toBe(0);
 });
 
 test("an author shares the whole work as a reading copy, and is taken to it", async ({
@@ -1834,7 +1834,7 @@ test("an author shares the whole work as a reading copy, and is taken to it", as
   // then: the whole work is asked for under that name, closing before it is deleted
   const made = (await asked).postDataJSON();
   expect(made.name).toBe("For Lena");
-  expect(made.shared).toEqual({ kind: "book" });
+  expect(made.shared).toEqual({ kind: "work" });
   expect(Date.parse(made.open_until)).toBeLessThan(Date.parse(made.deleted_on));
   // and: the dialog is gone and the copy is read
   await expect(sharing(page)).toBeHidden();
@@ -1865,12 +1865,12 @@ test("the reading view marks the work's language: the live work's as it is, a co
 }) => {
   // given: a work written in French, a copy of it made, and then the work written in German
   await aNewProject(page, "ReadingLanguage");
-  await aBookShaped(page, [{ title: "Matin" }]);
+  await aWorkShaped(page, [{ title: "Matin" }]);
   await readable(page);
   await writtenIn(page, "fr");
   await aCopyMade(page, {
     name: "Pour Léna",
-    shared: { kind: "book" },
+    shared: { kind: "work" },
     open_until: daysFromNow(28),
     deleted_on: daysFromNow(88),
   });
@@ -1881,7 +1881,7 @@ test("the reading view marks the work's language: the live work's as it is, a co
   await openTheReadingView(page);
 
   // then: it is marked German
-  await expect(book(page)).toHaveAttribute("lang", "de");
+  await expect(work(page)).toHaveAttribute("lang", "de");
 
   // when: the copy is read
   await switcher(page).click();
@@ -1889,7 +1889,7 @@ test("the reading view marks the work's language: the live work's as it is, a co
   await expect(switcher(page)).toContainText("Pour Léna");
 
   // then: it is marked French, as the work was when the copy was made
-  await expect(book(page)).toHaveAttribute("lang", "fr");
+  await expect(work(page)).toHaveAttribute("lang", "fr");
 });
 
 test("the share dialog's steps keep the focus on Next and Back, and tell each step as it comes", async ({
@@ -1935,7 +1935,7 @@ test("sections in a row are shared from the first ticked to the last", async ({
 }) => {
   // given: a work of four sections, its share dialog open on sections in a row
   await aNewProject(page, "ReadingShareSections");
-  const { ids } = await aBookShaped(page, [
+  const { ids } = await aWorkShaped(page, [
     { title: "One" },
     { title: "Two", after: "One" },
     { title: "Three", after: "Two" },
@@ -2263,7 +2263,7 @@ test("scenes in a row are shared from the first ticked to the last, across their
 }) => {
   // given: two chapters of titled scenes, the share dialog open on scenes in a row
   await aNewProject(page, "ReadingShareScenes");
-  const scenes = await aBookWithScenes(page, { Morning: 2, Market: 1 });
+  const scenes = await aWorkWithScenes(page, { Morning: 2, Market: 1 });
   const [harbour, wall] = scenes["Morning"];
   const [stalls] = scenes["Market"];
   for (const [scene, title] of [
@@ -2314,7 +2314,7 @@ test("a section is shared as a reading copy from its menu in the writing view, w
 }) => {
   // given: a part with a chapter under it, and a part after, open in the writing view
   await aNewProject(page, "ShareFromSection");
-  const { ids } = await aBookShaped(page, [
+  const { ids } = await aWorkShaped(page, [
     { title: "One" },
     { title: "Within", under: "One" },
     { title: "Two", after: "One" },
@@ -2361,7 +2361,7 @@ test("a scene is shared as a reading copy from its menu in the writing view, and
 }) => {
   // given: two chapters of titled scenes open in the writing view
   await aNewProject(page, "ShareFromScene");
-  const scenes = await aBookWithScenes(page, { Morning: 2, Market: 1 });
+  const scenes = await aWorkWithScenes(page, { Morning: 2, Market: 1 });
   const [harbour, wall] = scenes["Morning"];
   const [stalls] = scenes["Market"];
   for (const [each, title] of [
@@ -2499,7 +2499,7 @@ test("the contents fold away the sections under a section, one by one or all at 
 }) => {
   // given: a work of a part with two chapters under it, and a part with none
   await aNewProject(page, "ReadingFolding");
-  await aBookShaped(page, [
+  await aWorkShaped(page, [
     { title: "Part One" },
     { title: "Threads", under: "Part One" },
     { title: "The Market", under: "Part One", after: "Threads" },
@@ -3032,12 +3032,12 @@ test("a comment holds lists begun as they are typed, broken lines, and undoes wh
   ]);
 });
 
-/// A copy of a written book being read, its section and scenes there to be commented on.
-async function aCopyOfABookWritten(page: Page, named: string) {
-  await aBookWritten(page, named);
+/// A copy of a written work being read, its section and scenes there to be commented on.
+async function aCopyOfAWorkWritten(page: Page, named: string) {
+  await aWorkWritten(page, named);
   await aCopyMade(page, {
     name: "As written",
-    shared: { kind: "book" },
+    shared: { kind: "work" },
     open_until: null,
     deleted_on: null,
   });
@@ -3126,8 +3126,8 @@ test("for a reader member, a copy nobody reads yet only says nothing is said abo
 });
 
 test("feedback a guest gave is marked as a guest's", async ({ page }) => {
-  // given: a copy of a written book
-  await aCopyOfABookWritten(page, "ReadingGuestMarked");
+  // given: a copy of a written work
+  await aCopyOfAWorkWritten(page, "ReadingGuestMarked");
   const copy = new URL(page.url()).pathname.split("/").pop();
   // and: Priya's feedback given on it, as a guest, and the reader's own
   await page.route(
@@ -3177,8 +3177,8 @@ test("feedback a guest gave is marked as a guest's", async ({ page }) => {
 test("a comment whose words went with its writer keeps its place, its replies still read", async ({
   page,
 }) => {
-  // given: a copy of a written book
-  await aCopyOfABookWritten(page, "ReadingErased");
+  // given: a copy of a written work
+  await aCopyOfAWorkWritten(page, "ReadingErased");
   const copy = new URL(page.url()).pathname.split("/").pop();
   // and: a comment given on it whose words were erased, Lena's reply on it, and a reply erased too
   const wrote = (text: string) => [{ kind: "paragraph", runs: [{ kind: "text", text }] }];
@@ -3258,12 +3258,12 @@ test("a comment whose words went with its writer keeps its place, its replies st
 test("a section or a scene of a copy is commented on from the text, the feedback opening for it", async ({
   page,
 }) => {
-  // given: a copy of a written book, its feedback closed
-  await aCopyOfABookWritten(page, "ReadingCommentHere");
+  // given: a copy of a written work, its feedback closed
+  await aCopyOfAWorkWritten(page, "ReadingCommentHere");
   await expect(feedbackTab(page)).toHaveAttribute("aria-expanded", "false");
 
   // when: its first section is commented on from beside its heading
-  const morning = book(page).locator(".section-head", {
+  const morning = work(page).locator(".section-head", {
     has: page.getByRole("heading", { name: "Morning", exact: true }),
   });
   await morning.hover();
@@ -3277,7 +3277,7 @@ test("a section or a scene of a copy is commented on from the text, the feedback
   await page.keyboard.press("ControlOrMeta+Enter");
 
   // when: the first scene is commented on from beside it
-  const firstScene = book(page).locator(".scene").first();
+  const firstScene = work(page).locator(".scene").first();
   await firstScene.hover();
   await firstScene
     .getByRole("button", { name: "Comment on this scene" })
@@ -3311,17 +3311,17 @@ test("a section or a scene of a copy is commented on from the text, the feedback
 test("on the live work a scene offers a comment, which first asks to make a copy for it, and nothing is made when put off", async ({
   page,
 }) => {
-  // given: a written book's live work being read
-  await aBookWritten(page, "ReadingLiveCommentHere");
+  // given: a written work's live work being read
+  await aWorkWritten(page, "ReadingLiveCommentHere");
   await openTheReadingView(page);
-  await expect(book(page)).toContainText("Hedy counted them from the wall.");
+  await expect(work(page)).toContainText("Hedy counted them from the wall.");
 
   // when: a scene is commented on, the comment chosen from its button's menu
-  await book(page)
+  await work(page)
     .getByRole("button", { name: "Comment on this scene" })
     .first()
     .click();
-  await book(page).locator(".comment-here-menu").getByRole("button", { name: "Comment" }).click();
+  await work(page).locator(".comment-here-menu").getByRole("button", { name: "Comment" }).click();
 
   // then: it asks first to make a copy of the whole work, open 30 days and deleted after 90
   const asked = madeForTheComment(page);
@@ -3344,14 +3344,14 @@ test("on the live work a scene offers a comment, which first asks to make a copy
 test("a passage selected in a copy is commented on from the offer beside it", async ({
   page,
 }) => {
-  // given: a copy of a written book
-  await aCopyOfABookWritten(page, "ReadingCommentPassage");
+  // given: a copy of a written work
+  await aCopyOfAWorkWritten(page, "ReadingCommentPassage");
 
   // when: a word is chosen by double-clicking it
-  await book(page).getByText("The boats came in").dblclick();
+  await work(page).getByText("The boats came in").dblclick();
 
   // then: commenting on it is offered
-  const offer = book(page).getByRole("button", {
+  const offer = work(page).getByRole("button", {
     name: "Comment",
     exact: true,
   });
@@ -3437,8 +3437,8 @@ async function remarksDrafted(page: Page) {
 test("an author leaves a remark on a passage beside a comment, drafted to be submitted for every reader", async ({
   page,
 }) => {
-  // given: a copy of a written book, remarks answered as drafted
-  await aCopyOfABookWritten(page, "ReadingRemarkPassage");
+  // given: a copy of a written work, remarks answered as drafted
+  await aCopyOfAWorkWritten(page, "ReadingRemarkPassage");
   const asked = await remarksDrafted(page);
 
   // when: a stretch is selected
@@ -3446,9 +3446,9 @@ test("an author leaves a remark on a passage beside a comment, drafted to be sub
 
   // then: a remark is offered beside the comment
   await expect(
-    book(page).getByRole("button", { name: "Comment", exact: true }),
+    work(page).getByRole("button", { name: "Comment", exact: true }),
   ).toBeVisible();
-  const remark = book(page).getByRole("button", { name: "Remark", exact: true });
+  const remark = work(page).getByRole("button", { name: "Remark", exact: true });
 
   // when: the remark is begun
   await remark.click();
@@ -3484,8 +3484,8 @@ test("an author leaves a remark on a passage beside a comment, drafted to be sub
 test("an author leaves a remark on the whole copy beside a comment on it, kept as a remark", async ({
   page,
 }) => {
-  // given: a copy of a written book
-  await aCopyOfABookWritten(page, "ReadingRemarkWhole");
+  // given: a copy of a written work
+  await aCopyOfAWorkWritten(page, "ReadingRemarkWhole");
   if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
     await feedbackTab(page).click();
   }
@@ -3529,8 +3529,8 @@ test("an author leaves a remark on the whole copy beside a comment on it, kept a
 test("drafts of comments and remarks are submitted together, the button counting both", async ({
   page,
 }) => {
-  // given: a copy of a written book, with a draft of a comment and one of a remark
-  await aCopyOfABookWritten(page, "ReadingRemarkSubmit");
+  // given: a copy of a written work, with a draft of a comment and one of a remark
+  await aCopyOfAWorkWritten(page, "ReadingRemarkSubmit");
   const copy = new URL(page.url()).pathname.split("/").pop();
   const wrote = (text: string) => [{ kind: "paragraph", runs: [{ kind: "text", text }] }];
   const draft = (id: string, kind: string, text: string) => ({
@@ -3593,10 +3593,10 @@ test("drafts of comments and remarks are submitted together, the button counting
 test("remarks stand above the feedback, chosen as not done or done, both sections folding, and are no feedback left to do", async ({
   page,
 }) => {
-  // given: a copy of a written book, with a remark left, a remark done, and a comment given
-  await aCopyOfABookWritten(page, "ReadingRemarksGiven");
+  // given: a copy of a written work, with a remark left, a remark done, and a comment given
+  await aCopyOfAWorkWritten(page, "ReadingRemarksGiven");
   const copy = new URL(page.url()).pathname.split("/").pop();
-  const lastScene = await book(page).locator(".scene").last().getAttribute("data-scene");
+  const lastScene = await work(page).locator(".scene").last().getAttribute("data-scene");
   const given = (id: string, kind: string, done: boolean, text: string, place: object) => ({
     id,
     about: { kind: "reading_copy", reading_copy: copy, place },
@@ -3679,9 +3679,9 @@ test("remarks stand above the feedback, chosen as not done or done, both section
 test("an author chooses a comment or a remark from a section's comment button, the remark kept as one there", async ({
   page,
 }) => {
-  // given: a copy of a written book
-  await aCopyOfABookWritten(page, "ReadingRemarkHere");
-  const morning = book(page).locator(".section-head", {
+  // given: a copy of a written work
+  await aCopyOfAWorkWritten(page, "ReadingRemarkHere");
+  const morning = work(page).locator(".section-head", {
     has: page.getByRole("heading", { name: "Morning", exact: true }),
   });
   const button = morning.getByRole("button", { name: "Comment on “Morning”" });
@@ -3738,9 +3738,9 @@ test("an author chooses a comment or a remark from a section's comment button, t
 test("opening a second comment menu closes the first, so only one stands open", async ({
   page,
 }) => {
-  // given: a copy of a written book, the menu of its first section's comment button open
-  await aCopyOfABookWritten(page, "ReadingOneMenu");
-  const morning = book(page).locator(".section-head", {
+  // given: a copy of a written work, the menu of its first section's comment button open
+  await aCopyOfAWorkWritten(page, "ReadingOneMenu");
+  const morning = work(page).locator(".section-head", {
     has: page.getByRole("heading", { name: "Morning", exact: true }),
   });
   await morning.hover();
@@ -3748,7 +3748,7 @@ test("opening a second comment menu closes the first, so only one stands open", 
   await expect(morning.locator(".comment-here-menu")).toBeVisible();
 
   // when: the next section's comment button is clicked
-  const market = book(page).locator(".section-head", {
+  const market = work(page).locator(".section-head", {
     has: page.getByRole("heading", { name: "The market", exact: true }),
   });
   await market.hover();
@@ -3756,17 +3756,17 @@ test("opening a second comment menu closes the first, so only one stands open", 
 
   // then: only that section's menu stands open
   await expect(market.locator(".comment-here-menu")).toBeVisible();
-  await expect(book(page).locator(".comment-here-menu")).toHaveCount(1);
+  await expect(work(page).locator(".comment-here-menu")).toHaveCount(1);
 });
 
 test("on a phone a scene's comment button offers a comment or a remark in a menu too", async ({
   page,
 }) => {
-  // given: a copy of a written book, read on a phone
-  await aCopyOfABookWritten(page, "ReadingRemarkHerePhone");
+  // given: a copy of a written work, read on a phone
+  await aCopyOfAWorkWritten(page, "ReadingRemarkHerePhone");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  const firstScene = book(page).locator(".scene").first();
+  const firstScene = work(page).locator(".scene").first();
 
   // when: its comment button is tapped, and the remark chosen
   await firstScene.getByRole("button", { name: "Comment on this scene" }).click();
@@ -3847,7 +3847,7 @@ test("the reply field says where a guest reads the reply, and nothing where none
   page,
 }) => {
   // given: a copy, its feedback holding a guest's comment, a remark nobody replied to yet, and a member's comment
-  await aCopyOfABookWritten(page, "ReadingReplyReadBy");
+  await aCopyOfAWorkWritten(page, "ReadingReplyReadBy");
   await threadsAnswered(page, false);
 
   // when: a reply to the guest's comment is begun
@@ -3873,7 +3873,7 @@ test("once a guest replied to a remark, the reply field says guests see a reply 
   page,
 }) => {
   // given: a copy, its remark replied to by a guest
-  await aCopyOfABookWritten(page, "ReadingReplyReadByNamed");
+  await aCopyOfAWorkWritten(page, "ReadingReplyReadByNamed");
   await threadsAnswered(page, true);
 
   // when: a reply to the remark is begun
@@ -3888,7 +3888,7 @@ test("once a guest replied to a remark, the reply field says guests see a reply 
 test("a passage in a figure's caption is commented on like one in the text", async ({
   page,
 }) => {
-  // given: a copy of a written book whose first scene ends in a figure with a caption
+  // given: a copy of a written work whose first scene ends in a figure with a caption
   await page.route(
     (url) => /^\/api\/readings\/copies\/[^/]+$/.test(url.pathname),
     async (route) => {
@@ -3904,14 +3904,14 @@ test("a passage in a figure's caption is commented on like one in the text", asy
       await route.fulfill({ response: answered, json: copy });
     },
   );
-  await aCopyOfABookWritten(page, "ReadingCommentCaption");
-  await expect(book(page).locator("figcaption")).toHaveText("The harbour at dusk");
+  await aCopyOfAWorkWritten(page, "ReadingCommentCaption");
+  await expect(work(page).locator("figcaption")).toHaveText("The harbour at dusk");
 
   // when: words of the caption are selected
   await selecting(page, "harbour", "dusk");
 
   // then: commenting on them is offered, and the draft quotes them
-  await book(page).getByRole("button", { name: "Comment", exact: true }).click();
+  await work(page).getByRole("button", { name: "Comment", exact: true }).click();
   const drafting = feedback(page).getByRole("region", { name: "A new draft" });
   await expect(drafting.locator(".quote")).toHaveText("“harbour at dusk”");
   await expect(commentField(page)).toBeFocused();
@@ -3933,12 +3933,12 @@ test("a passage in a figure's caption is commented on like one in the text", asy
 test("a passage selected across blocks is cut at the end of its first block", async ({
   page,
 }) => {
-  // given: a copy of a written book
-  await aCopyOfABookWritten(page, "ReadingCommentAcross");
+  // given: a copy of a written work
+  await aCopyOfAWorkWritten(page, "ReadingCommentAcross");
 
   // when: a stretch from one scene into the next is selected and commented on
   await selecting(page, "their lamps", "Hedy counted");
-  await book(page)
+  await work(page)
     .getByRole("button", { name: "Comment", exact: true })
     .click();
 
@@ -3953,14 +3953,14 @@ test("a passage selected across blocks is cut at the end of its first block", as
 test("a passage commented on in the live work goes into a copy made for it, the draft kept there", async ({
   page,
 }) => {
-  // given: a written book's live work being read
-  await aBookWritten(page, "ReadingLivePassage");
+  // given: a written work's live work being read
+  await aWorkWritten(page, "ReadingLivePassage");
   await openTheReadingView(page);
-  await expect(book(page)).toContainText("The boats came in");
+  await expect(work(page)).toContainText("The boats came in");
 
   // when: a passage is selected and commented on
   await selecting(page, "boats", "came");
-  await book(page)
+  await work(page)
     .getByRole("button", { name: "Comment", exact: true })
     .click();
   const asked = madeForTheComment(page);
@@ -3986,14 +3986,14 @@ test("a passage commented on in the live work goes into a copy made for it, the 
 test("an author remarks on a passage in the live work, the remark kept as one in a copy made for it", async ({
   page,
 }) => {
-  // given: a written book's live work being read
-  await aBookWritten(page, "ReadingLiveRemark");
+  // given: a written work's live work being read
+  await aWorkWritten(page, "ReadingLiveRemark");
   await openTheReadingView(page);
-  await expect(book(page)).toContainText("The boats came in");
+  await expect(work(page)).toContainText("The boats came in");
 
   // when: a passage is selected and remarked on
   await selecting(page, "boats", "came");
-  await book(page).getByRole("button", { name: "Remark", exact: true }).click();
+  await work(page).getByRole("button", { name: "Remark", exact: true }).click();
 
   // then: it asks to make a copy for the remark
   const asked = page.getByRole("dialog", { name: "Your remark goes into a reading copy" });
@@ -4026,12 +4026,12 @@ test("an author remarks on a passage in the live work, the remark kept as one in
 test("a passage whose scene changed before its copy was made is kept on the scene, and said so", async ({
   page,
 }) => {
-  // given: a written book's live work being read, a passage in its first scene asked to be commented on
-  const { placed } = await aBookWritten(page, "ReadingLiveChanged");
+  // given: a written work's live work being read, a passage in its first scene asked to be commented on
+  const { placed } = await aWorkWritten(page, "ReadingLiveChanged");
   await openTheReadingView(page);
-  await expect(book(page)).toContainText("The boats came in");
+  await expect(work(page)).toContainText("The boats came in");
   await selecting(page, "boats", "came");
-  await book(page)
+  await work(page)
     .getByRole("button", { name: "Comment", exact: true })
     .click();
   const asked = madeForTheComment(page);
@@ -4044,7 +4044,7 @@ test("a passage whose scene changed before its copy was made is kept on the scen
   await scene(writer, placed.harbour).focus();
   await writer.keyboard.press("ControlOrMeta+Home");
   await writer.keyboard.type("At dusk ");
-  await expect(book(page)).toContainText("At dusk The boats came in");
+  await expect(work(page)).toContainText("At dusk The boats came in");
   await writer.close();
   // and: the copy is made
   await asked
@@ -4066,22 +4066,22 @@ test("a passage whose scene changed before its copy was made is kept on the scen
 test("a passage selected by touch is offered once the selection rests", async ({
   page,
 }) => {
-  // given: a copy of a written book
-  await aCopyOfABookWritten(page, "ReadingCommentTouch");
+  // given: a copy of a written work
+  await aCopyOfAWorkWritten(page, "ReadingCommentTouch");
 
   // when: a stretch is selected as touch selects it, letting go of nothing the page hears
   await selecting(page, "came in", "one by one", false);
 
   // then: commenting on it is offered once the selection rests
   await expect(
-    book(page).getByRole("button", { name: "Comment", exact: true }),
+    work(page).getByRole("button", { name: "Comment", exact: true }),
   ).toBeVisible();
 });
 
 test("a draft leads to the place in the copy it is about", async ({ page }) => {
-  // given: a copy of a written book, with a draft on its last scene's first paragraph, and one on its first section
-  await aCopyOfABookWritten(page, "ReadingPointAt");
-  const lastScene = await book(page)
+  // given: a copy of a written work, with a draft on its last scene's first paragraph, and one on its first section
+  await aCopyOfAWorkWritten(page, "ReadingPointAt");
+  const lastScene = await work(page)
     .locator(".scene")
     .last()
     .getAttribute("data-scene");
@@ -4108,7 +4108,7 @@ test("a draft leads to the place in the copy it is about", async ({ page }) => {
   if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
     await feedbackTab(page).click();
   }
-  const passage = book(page).locator(
+  const passage = work(page).locator(
     `.scene[data-scene="${lastScene}"] [data-block="0"]`,
   );
   await expect(passage).not.toBeInViewport();
@@ -4136,7 +4136,7 @@ test("a draft leads to the place in the copy it is about", async ({ page }) => {
   await feedback(page).getByRole("button", { name: "On “Morning”" }).click();
 
   // then: the section's heading comes into sight, pulsing as a whole
-  const heading = book(page).getByRole("heading", {
+  const heading = work(page).getByRole("heading", {
     name: "Morning",
     exact: true,
   });
@@ -4159,9 +4159,9 @@ test("a draft leads to the place in the copy it is about", async ({ page }) => {
 test("your drafts' passages are marked in the copy's text, and no more once deleted or the copy is left", async ({
   page,
 }) => {
-  // given: a copy of a written book, with drafts on two passages and one on a section
-  await aCopyOfABookWritten(page, "ReadingDraftsMarked");
-  const scenes = await book(page)
+  // given: a copy of a written work, with drafts on two passages and one on a section
+  await aCopyOfAWorkWritten(page, "ReadingDraftsMarked");
+  const scenes = await work(page)
     .locator(".scene")
     .evaluateAll((all) =>
       all.map((scene) => scene.getAttribute("data-scene")!),
@@ -4198,7 +4198,7 @@ test("your drafts' passages are marked in the copy's text, and no more once dele
 
   // when: the copy is read again
   await page.reload();
-  await expect(book(page)).toContainText("Everybody bought the fish.");
+  await expect(work(page)).toContainText("Everybody bought the fish.");
 
   // then: the two passages are marked, and nothing for the section
   const marked = () =>
@@ -4237,9 +4237,9 @@ test("your drafts' passages are marked in the copy's text, and no more once dele
 test("a section or scene you have a draft about keeps its comment button marked, leading to that draft, and no more once the draft is deleted", async ({
   page,
 }) => {
-  // given: a copy of a written book, with a draft on its first scene
-  await aCopyOfABookWritten(page, "ReadingDraftButtons");
-  const scenes = await book(page)
+  // given: a copy of a written work, with a draft on its first scene
+  await aCopyOfAWorkWritten(page, "ReadingDraftButtons");
+  const scenes = await work(page)
     .locator(".scene")
     .evaluateAll((all) =>
       all.map((scene) => scene.getAttribute("data-scene")!),
@@ -4248,22 +4248,22 @@ test("a section or scene you have a draft about keeps its comment button marked,
 
   // when: the copy is read again
   await page.reload();
-  await expect(book(page)).toContainText("Everybody bought the fish.");
+  await expect(work(page)).toContainText("Everybody bought the fish.");
 
   // then: only that scene's button is marked
-  const marked = book(page).locator(".comment-here.drafted");
+  const marked = work(page).locator(".comment-here.drafted");
   await expect(marked).toHaveCount(1);
   await expect(
-    book(page).locator(`.scene[data-scene="${scenes[0]}"] > .comment-here`),
+    work(page).locator(`.scene[data-scene="${scenes[0]}"] > .comment-here`),
   ).toHaveClass(/drafted/);
 
   // when: the marked button is clicked, and the comment chosen, marked as drafted there
-  await book(page)
+  await work(page)
     .locator(`.scene[data-scene="${scenes[0]}"] > .comment-here`)
     .click();
-  const chosen = book(page).locator(".comment-here-menu").getByRole("button", { name: "Comment" });
+  const chosen = work(page).locator(".comment-here-menu").getByRole("button", { name: "Comment" });
   await expect(chosen).toHaveClass(/drafted/);
-  await expect(book(page).locator(".comment-here-menu").getByRole("button", { name: "Remark" })).not.toHaveClass(
+  await expect(work(page).locator(".comment-here-menu").getByRole("button", { name: "Remark" })).not.toHaveClass(
     /drafted/,
   );
   await chosen.click();
@@ -4293,8 +4293,8 @@ test("a section or scene you have a draft about keeps its comment button marked,
 test("a reading copy that is not there says so, with none of the project's views above", async ({
   page,
 }) => {
-  // given: a copy of a written book, read
-  await aCopyOfABookWritten(page, "ReadingCopyGone");
+  // given: a copy of a written work, read
+  await aCopyOfAWorkWritten(page, "ReadingCopyGone");
   const read = page.url();
 
   // when: a copy of that project that is not there is opened instead
@@ -4321,9 +4321,9 @@ test("a reading copy that is not there says so, with none of the project's views
 test("your drafts are submitted together, then shown as feedback given, not done, by reader and edited once changed", async ({
   page,
 }) => {
-  // given: a copy of a written book, with two drafts of yours
-  await aCopyOfABookWritten(page, "ReadingSubmitted");
-  const scenes = await book(page)
+  // given: a copy of a written work, with two drafts of yours
+  await aCopyOfAWorkWritten(page, "ReadingSubmitted");
+  const scenes = await work(page)
     .locator(".scene")
     .evaluateAll((all) =>
       all.map((scene) => scene.getAttribute("data-scene")!),
@@ -4423,9 +4423,9 @@ test("your drafts are submitted together, then shown as feedback given, not done
 test("feedback given is marked in the text with a line of its own, and counted in the contents by section", async ({
   page,
 }) => {
-  // given: a copy of a written book, with feedback given on two passages and a section, and a draft
-  await aCopyOfABookWritten(page, "ReadingGivenMarked");
-  const scenes = await book(page)
+  // given: a copy of a written work, with feedback given on two passages and a section, and a draft
+  await aCopyOfAWorkWritten(page, "ReadingGivenMarked");
+  const scenes = await work(page)
     .locator(".scene")
     .evaluateAll((all) =>
       all.map((scene) => scene.getAttribute("data-scene")!),
@@ -4477,7 +4477,7 @@ test("feedback given is marked in the text with a line of its own, and counted i
 
   // when: the copy is read again
   await page.reload();
-  await expect(book(page)).toContainText("Everybody bought the fish.");
+  await expect(work(page)).toContainText("Everybody bought the fish.");
 
   // then: the passages given are marked as given, and the draft as a draft
   const marked = (name: string) => () =>
@@ -4509,8 +4509,8 @@ test("feedback given is marked in the text with a line of its own, and counted i
 test("the switcher shows how much of each copy's feedback is not done, and your drafts waiting on it", async ({
   page,
 }) => {
-  // given: a copy of a written book, with two comments given on it and one draft of yours
-  await aCopyOfABookWritten(page, "ReadingCopiesCounted");
+  // given: a copy of a written work, with two comments given on it and one draft of yours
+  await aCopyOfAWorkWritten(page, "ReadingCopiesCounted");
   await aDraftOn(page, { kind: "whole" }, "Lovely.");
   await aDraftOn(
     page,
@@ -4541,9 +4541,9 @@ test("the switcher shows how much of each copy's feedback is not done, and your 
 test("feedback given is marked done and not done again, its mark in the text and its count following", async ({
   page,
 }) => {
-  // given: a copy of a written book, with a comment given on a passage in its first scene
-  await aCopyOfABookWritten(page, "ReadingMarkedDone");
-  const scenes = await book(page)
+  // given: a copy of a written work, with a comment given on a passage in its first scene
+  await aCopyOfAWorkWritten(page, "ReadingMarkedDone");
+  const scenes = await work(page)
     .locator(".scene")
     .evaluateAll((all) =>
       all.map((scene) => scene.getAttribute("data-scene")!),
@@ -4612,11 +4612,11 @@ test("feedback given is marked done and not done again, its mark in the text and
 test("a scene's feedback is in its inspector in the writing view, grouped by copy, marked done there and opened in its copy", async ({
   page,
 }) => {
-  // given: a copy of a written book, with a passage of its first scene and the scene itself commented on
-  const { placed } = await aBookWritten(page, "WritingSceneFeedback");
+  // given: a copy of a written work, with a passage of its first scene and the scene itself commented on
+  const { placed } = await aWorkWritten(page, "WritingSceneFeedback");
   await aCopyMade(page, {
     name: "As written",
-    shared: { kind: "book" },
+    shared: { kind: "work" },
     open_until: null,
     deleted_on: null,
   });
@@ -4743,11 +4743,11 @@ test("a scene's feedback is in its inspector in the writing view, grouped by cop
 test("a section's own feedback is in its inspector, and the writing view's contents count what is not done", async ({
   page,
 }) => {
-  // given: a copy of a written book, its first section and a scene of it commented on
-  const { placed } = await aBookWritten(page, "WritingSectionFeedback");
+  // given: a copy of a written work, its first section and a scene of it commented on
+  const { placed } = await aWorkWritten(page, "WritingSectionFeedback");
   await aCopyMade(page, {
     name: "As written",
-    shared: { kind: "book" },
+    shared: { kind: "work" },
     open_until: null,
     deleted_on: null,
   });
@@ -4770,7 +4770,7 @@ test("a section's own feedback is in its inspector, and the writing view's conte
 
   // when: the writing view is opened, its contents shown
   await openView(page, "Write");
-  const contentsTab = page.locator('.drawer-tab[aria-controls="book-rail"]');
+  const contentsTab = page.locator('.drawer-tab[aria-controls="work-rail"]');
   if ((await contentsTab.getAttribute("aria-expanded")) === "false") {
     await contentsTab.click();
   }
@@ -4811,11 +4811,11 @@ test("on a phone, a heading's words stop short of its feedback flag", async ({
 }) => {
   // given: a phone
   await page.setViewportSize({ width: 390, height: 800 });
-  // and: a copy of a written book, its first section commented on
-  await aBookWritten(page, "WritingSectionFlagOnAPhone");
+  // and: a copy of a written work, its first section commented on
+  await aWorkWritten(page, "WritingSectionFlagOnAPhone");
   await aCopyMade(page, {
     name: "As written",
-    shared: { kind: "book" },
+    shared: { kind: "work" },
     open_until: null,
     deleted_on: null,
   });
@@ -4877,10 +4877,10 @@ async function overTheMark(page: Page, name: string) {
   }, name);
 }
 
-/// A copy of a written book, its words "boats" commented on twice, both given.
+/// A copy of a written work, its words "boats" commented on twice, both given.
 async function aCopyWithBoatsCommentedOnTwice(page: Page, named: string) {
-  await aCopyOfABookWritten(page, named);
-  const scenes = await book(page)
+  await aCopyOfAWorkWritten(page, named);
+  const scenes = await work(page)
     .locator(".scene")
     .evaluateAll((all) => all.map((scene) => scene.getAttribute("data-scene")!));
   const boats = {
@@ -4942,8 +4942,8 @@ test("a piece opened in the column from its mark is brought into sight there and
   page,
 }) => {
   // given: a copy whose words "boats" were commented on, under a dozen comments on the whole copy, its column closed
-  await aCopyOfABookWritten(page, "ReadingMarkFarDown");
-  const scene = (await book(page).locator(".scene").first().getAttribute("data-scene"))!;
+  await aCopyOfAWorkWritten(page, "ReadingMarkFarDown");
+  const scene = (await work(page).locator(".scene").first().getAttribute("data-scene"))!;
   await aDraftOn(
     page,
     { kind: "passage", scene, block_path: [0], from: 4, to: 9, quote: "boats" },
@@ -4990,7 +4990,7 @@ async function overTheLetter(page: Page, scene: string, at: number) {
   return page.evaluate(
     ([scene, at]) => {
       const block = document.querySelector(
-        `.reading-view .book [data-scene="${scene}"] [data-block="0"]`,
+        `.reading-view .work [data-scene="${scene}"] [data-block="0"]`,
       )!;
       const words = document.createRange();
       words.setStart(block.firstChild!, at);
@@ -5007,8 +5007,8 @@ test("where marks lie in each other, the card shows the pieces on the very lette
   page,
 }) => {
   // given: a copy whose words "boats", "boat" and "oats" were commented on, in that order, its column closed
-  await aCopyOfABookWritten(page, "ReadingMarksNested");
-  const scene = (await book(page).locator(".scene").first().getAttribute("data-scene"))!;
+  await aCopyOfAWorkWritten(page, "ReadingMarksNested");
+  const scene = (await work(page).locator(".scene").first().getAttribute("data-scene"))!;
   const on = (from: number, to: number, quote: string) => ({
     kind: "passage",
     scene,
@@ -5071,11 +5071,11 @@ test.describe("on a touch screen", () => {
 test("resting on a mark in the writing view shows its comment, in its copy, marked done or shown in the inspector from there", async ({
   page,
 }) => {
-  // given: a written book whose words "boats" were commented on in a copy, open in the writing view
-  const { placed } = await aBookWritten(page, "WritingMarkCard");
+  // given: a written work whose words "boats" were commented on in a copy, open in the writing view
+  const { placed } = await aWorkWritten(page, "WritingMarkCard");
   await aCopyMade(page, {
     name: "As written",
-    shared: { kind: "book" },
+    shared: { kind: "work" },
     open_until: null,
     deleted_on: null,
   });
@@ -5128,11 +5128,11 @@ test("resting on a mark in the writing view shows its comment, in its copy, mark
 test("feedback pending is marked in the writing view's text by its words, which it follows as they move, until switched off", async ({
   page,
 }) => {
-  // given: a copy of a written book, a passage of its first scene commented on
-  const { placed } = await aBookWritten(page, "WritingMarked");
+  // given: a copy of a written work, a passage of its first scene commented on
+  const { placed } = await aWorkWritten(page, "WritingMarked");
   await aCopyMade(page, {
     name: "As written",
-    shared: { kind: "book" },
+    shared: { kind: "work" },
     open_until: null,
     deleted_on: null,
   });
@@ -5203,9 +5203,9 @@ test("feedback pending is marked in the writing view's text by its words, which 
 test("a reader switches feedback's marks off in a copy, and they stay off there", async ({
   page,
 }) => {
-  // given: a copy of a written book, a passage commented on
-  await aCopyOfABookWritten(page, "ReadingMarksOff");
-  const scenes = await book(page)
+  // given: a copy of a written work, a passage commented on
+  await aCopyOfAWorkWritten(page, "ReadingMarksOff");
+  const scenes = await work(page)
     .locator(".scene")
     .evaluateAll((all) =>
       all.map((scene) => scene.getAttribute("data-scene")!),
@@ -5239,7 +5239,7 @@ test("a reader switches feedback's marks off in a copy, and they stay off there"
   // then: they are out of sight, and stay so when the copy is read again
   await expect(page.locator("body")).toHaveClass(/feedback-marks-off/);
   await page.reload();
-  await expect(book(page)).toContainText("Everybody bought the fish.");
+  await expect(work(page)).toContainText("Everybody bought the fish.");
   await expect(page.locator("body")).toHaveClass(/feedback-marks-off/);
 
   // when: the live work is read
@@ -5258,8 +5258,8 @@ const feedbackView = (page: Page) => page.locator(".feedback-view");
 test("the feedback view of a project nobody gave feedback on says how to get some", async ({
   page,
 }) => {
-  // given: a written book nobody commented on
-  await aBookWritten(page, "FeedbackViewEmpty");
+  // given: a written work nobody commented on
+  await aWorkWritten(page, "FeedbackViewEmpty");
 
   // when: its feedback view is opened
   await views(page)
@@ -5279,12 +5279,12 @@ test("the feedback view of a project nobody gave feedback on says how to get som
 test("the feedback view asks for the work's outline alone, not its whole text, to name places", async ({
   page,
 }) => {
-  // given: a written book, with what is asked of the readings heard
-  await aBookWritten(page, "FeedbackViewOutline");
-  let bookAsked = 0;
+  // given: a written work, with what is asked of the readings heard
+  await aWorkWritten(page, "FeedbackViewOutline");
+  let workAsked = 0;
   page.on("request", (asked) => {
     if (asked.url().includes("/api/readings/live?")) {
-      bookAsked += 1;
+      workAsked += 1;
     }
   });
   const outlineAsked = page.waitForRequest((asked) =>
@@ -5296,18 +5296,18 @@ test("the feedback view asks for the work's outline alone, not its whole text, t
     .getByRole("link", { name: /^Feedback/ })
     .click();
 
-  // then: it asked for the outline, and read no book
+  // then: it asked for the outline, and read no work
   await outlineAsked;
   await expect(feedbackView(page)).toContainText("No feedback yet.");
-  expect(bookAsked, "naming a section or a scene needs the outline, not the text").toBe(0);
+  expect(workAsked, "naming a section or a scene needs the outline, not the text").toBe(0);
 });
 
 test("the feedback view lists what is pending newest first, each told by its kind, and works it through", async ({
   page,
 }) => {
-  // given: a copy of a written book, a passage of its first scene and then the whole copy commented on
-  await aCopyOfABookWritten(page, "FeedbackViewListed");
-  const scenes = await book(page)
+  // given: a copy of a written work, a passage of its first scene and then the whole copy commented on
+  await aCopyOfAWorkWritten(page, "FeedbackViewListed");
+  const scenes = await work(page)
     .locator(".scene")
     .evaluateAll((all) =>
       all.map((scene) => scene.getAttribute("data-scene")!),
@@ -5399,9 +5399,9 @@ test("the feedback view lists what is pending newest first, each told by its kin
 test("the feedback view narrows to what is about one scene, one section with everything in it, or one copy", async ({
   page,
 }) => {
-  // given: a copy of a written book, a passage of its first scene and then the whole copy commented on
-  await aCopyOfABookWritten(page, "FeedbackViewNarrowed");
-  const scenes = await book(page)
+  // given: a copy of a written work, a passage of its first scene and then the whole copy commented on
+  await aCopyOfAWorkWritten(page, "FeedbackViewNarrowed");
+  const scenes = await work(page)
     .locator(".scene")
     .evaluateAll((all) =>
       all.map((scene) => scene.getAttribute("data-scene")!),
@@ -5496,7 +5496,7 @@ test("feedback given is deleted once asked, an owner's of anyone, in the copy an
   page,
 }) => {
   // given: a copy with feedback given by Grace and by you, Grace's told as hers
-  await aCopyOfABookWritten(page, "ReadingOwnerDeletes");
+  await aCopyOfAWorkWritten(page, "ReadingOwnerDeletes");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   const submit = async () => {
     const submitted = await draftsSubmitted(page, copy);
@@ -5578,7 +5578,7 @@ test("feedback given elsewhere shows without reading again in the copy's column 
 }) => {
   // given: a copy open with its feedback, the feedback given in its project followed
   const following = followedOn(page, "feedback");
-  await aCopyOfABookWritten(page, "ReadingFollowed");
+  await aCopyOfAWorkWritten(page, "ReadingFollowed");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
     await feedbackTab(page).click();
@@ -5648,7 +5648,7 @@ test("a comment given is replied to in the copy's column, the reply sent at once
   page,
 }) => {
   // given: a copy with a comment given, its feedback open
-  await aCopyOfABookWritten(page, "ReadingReplies");
+  await aCopyOfAWorkWritten(page, "ReadingReplies");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   await aDraftOn(page, { kind: "whole" }, "Which boats?");
   const submitted = await draftsSubmitted(page, copy);
@@ -5739,11 +5739,11 @@ test("a comment given is replied to in the copy's column, the reply sent at once
 test("a comment's thread is read and replied to in the feedback view, and read in the scene's inspector", async ({
   page,
 }) => {
-  // given: a copy of a written book, its first scene commented on and the comment replied to
-  const { placed } = await aBookWritten(page, "ThreadsElsewhere");
+  // given: a copy of a written work, its first scene commented on and the comment replied to
+  const { placed } = await aWorkWritten(page, "ThreadsElsewhere");
   await aCopyMade(page, {
     name: "As written",
-    shared: { kind: "book" },
+    shared: { kind: "work" },
     open_until: null,
     deleted_on: null,
   });
@@ -5818,7 +5818,7 @@ test("replies given elsewhere show in a comment's thread as they come, open or n
 }) => {
   // given: a copy with a comment given, its feedback open and followed
   const following = followedOn(page, "feedback");
-  await aCopyOfABookWritten(page, "ThreadsLive");
+  await aCopyOfAWorkWritten(page, "ThreadsLive");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   await aDraftOn(page, { kind: "whole" }, "Which boats?");
   const submitted = await draftsSubmitted(page, copy);
@@ -5880,7 +5880,7 @@ test("a comment is on a page of its own, opened from the feedback view, its link
   page,
 }) => {
   // given: a copy with a comment given and replied to
-  await aCopyOfABookWritten(page, "FeedbackPiecePage");
+  await aCopyOfAWorkWritten(page, "FeedbackPiecePage");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   await aDraftOn(page, { kind: "whole" }, "Which boats?");
   const submitted = await draftsSubmitted(page, copy);
@@ -5949,7 +5949,7 @@ test("a reply's link opens its thread on the page of the comment it answers, the
   page,
 }) => {
   // given: a copy with a comment given and replied to
-  await aCopyOfABookWritten(page, "FeedbackReplyPage");
+  await aCopyOfAWorkWritten(page, "FeedbackReplyPage");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   await aDraftOn(page, { kind: "whole" }, "Which boats?");
   const submitted = await draftsSubmitted(page, copy);
@@ -6133,10 +6133,10 @@ test("in the feedback view, @ in a reply offers the guests the copy's feedback m
   page,
 }) => {
   // given: a comment given on a copy, whose feedback may mention Priya, a guest, when asked in its thread
-  const { placed } = await aBookWritten(page, "ThreadGuestMentions");
+  const { placed } = await aWorkWritten(page, "ThreadGuestMentions");
   await aCopyMade(page, {
     name: "As written",
-    shared: { kind: "book" },
+    shared: { kind: "work" },
     open_until: null,
     deleted_on: null,
   });

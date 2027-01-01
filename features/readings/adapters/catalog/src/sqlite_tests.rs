@@ -81,14 +81,14 @@ mod texts {
 
 mod outlines {
     use super::*;
-    use crate::outline_sqlite::SqliteKnownBooks;
+    use crate::outline_sqlite::SqliteKnownWorks;
 
     #[async_trait]
-    impl Workbench for OnSqlite<SqliteKnownBooks> {
-        type Catalog = SqliteKnownBooks;
+    impl Workbench for OnSqlite<SqliteKnownWorks> {
+        type Catalog = SqliteKnownWorks;
 
         async fn setup() -> Self {
-            OnSqlite::over(SqliteKnownBooks::new).await
+            OnSqlite::over(SqliteKnownWorks::new).await
         }
 
         fn catalog(&self) -> &Self::Catalog {
@@ -108,7 +108,7 @@ mod outlines {
         }
     }
 
-    crate::outline_suite::outline_conformance_tests!(OnSqlite<SqliteKnownBooks>);
+    crate::outline_suite::outline_conformance_tests!(OnSqlite<SqliteKnownWorks>);
 }
 
 mod copies {

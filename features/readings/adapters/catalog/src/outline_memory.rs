@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
-use readings_core::{BookOutline, CatalogError, KnownBooks, OutlinedSection, ProjectLink};
+use readings_core::{CatalogError, KnownWorks, OutlinedSection, ProjectLink, WorkOutline};
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transaction;
@@ -12,27 +12,27 @@ mod snapshotted;
 mod snapshotted_tests;
 
 #[derive(Debug, Clone, Default)]
-struct Book {
+struct Work {
     title: Option<(String, u64)>,
     language: Option<(Option<String>, u64)>,
     outline: Option<(Vec<OutlinedSection>, u64)>,
 }
 
-type Books = BTreeMap<ProjectLink, Book>;
+type Works = BTreeMap<ProjectLink, Work>;
 
-const BOOK: &str = "book";
+const WORK: &str = "work";
 
 #[derive(Debug)]
-pub struct InMemoryKnownBooks {
-    books: Arc<RwLock<Books>>,
+pub struct InMemoryKnownWorks {
+    works: Arc<RwLock<Works>>,
     tombstones: InMemoryTombstones,
 }
 
-impl InMemoryKnownBooks {
-    /// Keeps the books in memory, and lays the tombstones of deleted books among the feature's own.
+impl InMemoryKnownWorks {
+    /// Keeps the works in memory, and lays the tombstones of deleted works among the feature's own.
     pub fn new(tombstones: InMemoryTombstones) -> Self {
         Self {
-            books: Arc::default(),
+            works: Arc::default(),
             tombstones,
         }
     }
@@ -43,25 +43,25 @@ impl InMemoryKnownBooks {
         project: &ProjectLink,
     ) -> Result<bool, CatalogError> {
         self.tombstones
-            .is_laid(Some(transaction), BOOK, project.as_str())
+            .is_laid(Some(transaction), WORK, project.as_str())
             .await
             .map_err(CatalogError::backend)
     }
 
-    fn read(&self) -> RwLockReadGuard<'_, Books> {
-        self.books.read().expect("outline catalog lock poisoned")
+    fn read(&self) -> RwLockReadGuard<'_, Works> {
+        self.works.read().expect("outline catalog lock poisoned")
     }
 
-    fn write(&self) -> RwLockWriteGuard<'_, Books> {
-        self.books.write().expect("outline catalog lock poisoned")
+    fn write(&self) -> RwLockWriteGuard<'_, Works> {
+        self.works.write().expect("outline catalog lock poisoned")
     }
 
     fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
-        let books = self.read().clone();
-        let into_books = self.books.clone();
+        let works = self.read().clone();
+        let into_works = self.works.clone();
 
         transactions::memory::undo_on_rollback(transaction, move || {
-            *into_books.write().expect("outline catalog lock poisoned") = books;
+            *into_works.write().expect("outline catalog lock poisoned") = works;
         })
         .map_err(CatalogError::backend)
     }
@@ -72,7 +72,7 @@ fn is_newer<T>(kept: &Option<(T, u64)>, version: u64) -> bool {
 }
 
 #[async_trait]
-impl KnownBooks for InMemoryKnownBooks {
+impl KnownWorks for InMemoryKnownWorks {
     async fn keep_outline(
         &self,
         transaction: &mut Transaction,
@@ -84,12 +84,12 @@ impl KnownBooks for InMemoryKnownBooks {
             return Ok(false);
         }
         self.undo_on_rollback(transaction)?;
-        let mut books = self.write();
-        let book = books.entry(project.clone()).or_default();
-        if !is_newer(&book.outline, version) {
+        let mut works = self.write();
+        let work = works.entry(project.clone()).or_default();
+        if !is_newer(&work.outline, version) {
             return Ok(false);
         }
-        book.outline = Some((sections.to_vec(), version));
+        work.outline = Some((sections.to_vec(), version));
 
         Ok(true)
     }
@@ -105,12 +105,12 @@ impl KnownBooks for InMemoryKnownBooks {
             return Ok(false);
         }
         self.undo_on_rollback(transaction)?;
-        let mut books = self.write();
-        let book = books.entry(project.clone()).or_default();
-        if !is_newer(&book.title, version) {
+        let mut works = self.write();
+        let work = works.entry(project.clone()).or_default();
+        if !is_newer(&work.title, version) {
             return Ok(false);
         }
-        book.title = Some((title.to_owned(), version));
+        work.title = Some((title.to_owned(), version));
 
         Ok(true)
     }
@@ -126,24 +126,24 @@ impl KnownBooks for InMemoryKnownBooks {
             return Ok(false);
         }
         self.undo_on_rollback(transaction)?;
-        let mut books = self.write();
-        let book = books.entry(project.clone()).or_default();
-        if !is_newer(&book.language, version) {
+        let mut works = self.write();
+        let work = works.entry(project.clone()).or_default();
+        if !is_newer(&work.language, version) {
             return Ok(false);
         }
-        book.language = Some((language.map(str::to_owned), version));
+        work.language = Some((language.map(str::to_owned), version));
 
         Ok(true)
     }
 
-    async fn forget_book(
+    async fn forget_work(
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.tombstones
-            .lay(transaction, BOOK, project.as_str(), at)
+            .lay(transaction, WORK, project.as_str(), at)
             .await
             .map_err(CatalogError::backend)?;
         self.undo_on_rollback(transaction)?;
@@ -152,18 +152,18 @@ impl KnownBooks for InMemoryKnownBooks {
         Ok(())
     }
 
-    async fn outline_of(&self, project: &ProjectLink) -> Result<Option<BookOutline>, CatalogError> {
-        Ok(self.read().get(project).map(|book| BookOutline {
-            title: book
+    async fn outline_of(&self, project: &ProjectLink) -> Result<Option<WorkOutline>, CatalogError> {
+        Ok(self.read().get(project).map(|work| WorkOutline {
+            title: work
                 .title
                 .as_ref()
                 .map(|(title, _)| title.clone())
                 .unwrap_or_default(),
-            language: book
+            language: work
                 .language
                 .as_ref()
                 .and_then(|(language, _)| language.clone()),
-            sections: book
+            sections: work
                 .outline
                 .as_ref()
                 .map(|(sections, _)| sections.clone())
@@ -180,17 +180,17 @@ mod tests {
     use super::*;
     use crate::suite::Workbench;
 
-    struct InMemory(InMemoryKnownBooks, InMemoryTombstones, InMemoryTransactions);
+    struct InMemory(InMemoryKnownWorks, InMemoryTombstones, InMemoryTransactions);
 
     #[async_trait]
     impl Workbench for InMemory {
-        type Catalog = InMemoryKnownBooks;
+        type Catalog = InMemoryKnownWorks;
 
         async fn setup() -> Self {
             let tombstones = InMemoryTombstones::new();
 
             Self(
-                InMemoryKnownBooks::new(tombstones.clone()),
+                InMemoryKnownWorks::new(tombstones.clone()),
                 tombstones,
                 InMemoryTransactions::new(),
             )

@@ -11,12 +11,12 @@ use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
 use crate::trash::link::Shown;
-use crate::writing::book_rail::Fold;
 use crate::writing::desk::WritingDesk;
 use crate::writing::viewport::SCENE_PLACE;
 use crate::writing::walk::{Stop, Towards};
+use crate::writing::work_rail::Fold;
 
-pub const BOOK_RAIL: &str = "book-rail";
+pub const WORK_RAIL: &str = "work-rail";
 
 /// A line in the contents: a section or a scene, and how many comments on it are not done yet,
 /// a section's counting its scenes too, and while folded the sections under it.
@@ -40,7 +40,7 @@ struct SectionEntry {
 }
 
 pub fn contents(desk: WritingDesk) -> impl IntoView {
-    let rail = desk.book_rail;
+    let rail = desk.work_rail;
     let not_done = use_context::<PendingHere>();
 
     drawer::drawer(
@@ -48,7 +48,7 @@ pub fn contents(desk: WritingDesk) -> impl IntoView {
         Edge::Left,
         || speech::say("contents"),
         Inside {
-            id: BOOK_RAIL,
+            id: WORK_RAIL,
             named: speech::said("contents").into(),
             called: "contents",
             head: (
@@ -74,7 +74,7 @@ pub fn contents(desk: WritingDesk) -> impl IntoView {
 }
 
 fn folding_everything(desk: WritingDesk) -> impl IntoView {
-    let rail = desk.book_rail;
+    let rail = desk.work_rail;
     let all_unfolded = move || {
         desk.structure.sections().iter().all(|(_, section)| {
             let nests = nests(desk, &section.section);
@@ -115,7 +115,7 @@ fn folding_everything(desk: WritingDesk) -> impl IntoView {
 }
 
 fn entries(desk: WritingDesk, not_done: Option<PendingHere>) -> Vec<Entry> {
-    let rail = desk.book_rail;
+    let rail = desk.work_rail;
     let on_scene = |scene: &SceneId| not_done.map_or(0, |not_done| not_done.on_scene(scene));
     let mut entries = Vec::new();
     let mut folded_below: Option<(usize, usize)> = None;
@@ -239,7 +239,7 @@ fn fold_button(
             },
         )
         .on(ev::click, move |_| {
-            desk.book_rail.turn(section.get_value(), fold)
+            desk.work_rail.turn(section.get_value(), fold)
         })
         .child(match unfolded {
             true => icons::mark(Icon::Open),
@@ -290,6 +290,6 @@ fn go_to(stop: Stop, desk: WritingDesk) {
         .flatten()
         .is_some_and(|query| query.matches());
     if narrow {
-        desk.book_rail.drawer().close();
+        desk.work_rail.drawer().close();
     }
 }

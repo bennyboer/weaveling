@@ -2,7 +2,7 @@ use leptos::html::{self, Input};
 use leptos::prelude::*;
 use leptos::{IntoView, ev};
 
-use crate::projects::languages::BOOK_LANGUAGES;
+use crate::projects::languages::WORK_LANGUAGES;
 use crate::projects::model::ProjectDetails;
 use crate::speech;
 use crate::speech::Speech;
@@ -89,7 +89,7 @@ fn language_field(draft: DetailsDraft) -> impl IntoView {
     let speech = expect_context::<Speech>();
 
     html::label().class("field").child((
-        html::span().child(speech::said("details-book-language")),
+        html::span().child(speech::said("details-work-language")),
         html::select()
             .on(ev::change, move |event| {
                 draft.language.set(event_target_value(&event))
@@ -98,18 +98,18 @@ fn language_field(draft: DetailsDraft) -> impl IntoView {
                 html::option()
                     .value("")
                     .prop("selected", move || draft.language.get().is_empty())
-                    .child(speech::said("details-book-language-unset")),
-                BOOK_LANGUAGES
+                    .child(speech::said("details-work-language-unset")),
+                WORK_LANGUAGES
                     .iter()
                     .map(|tag| {
                         html::option()
                             .value(*tag)
                             .prop("selected", move || draft.language.get() == *tag)
-                            .child(move || speech.say(&format!("book-language-{tag}")))
+                            .child(move || speech.say(&format!("work-language-{tag}")))
                     })
                     .collect::<Vec<_>>(),
             )),
-        html::small().child(speech::said("details-book-language-hint")),
+        html::small().child(speech::said("details-work-language-hint")),
     ))
 }
 
@@ -151,7 +151,7 @@ fn quotation_field(draft: DetailsDraft) -> impl IntoView {
     ))
 }
 
-/// The quotation marks a book in the language chosen has, where none are chosen; no language chosen is none.
+/// The quotation marks a work in the language chosen has, where none are chosen; no language chosen is none.
 fn marks_of(language: &str) -> QuotationMarks {
     QuotationMarks::of_language(Some(language).filter(|tag| !tag.is_empty()))
 }

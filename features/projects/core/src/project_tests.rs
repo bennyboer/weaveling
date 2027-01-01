@@ -2,7 +2,7 @@ use context::PROJECT;
 use eventsourcing::{Aggregate, AggregateContext, AggregateId, Event, EventMetadata, Version};
 use time::OffsetDateTime;
 
-use crate::details::{BookLanguage, ProjectDescription, ProjectDetails, QuotationMarks};
+use crate::details::{ProjectDescription, ProjectDetails, QuotationMarks, WorkLanguage};
 use crate::name::ProjectName;
 use crate::project::*;
 
@@ -237,7 +237,7 @@ fn every_event_says_its_own_name() {
 
 fn some_details() -> ProjectDetails {
     ProjectDetails {
-        language: Some(BookLanguage::new("de").expect("a plain tag")),
+        language: Some(WorkLanguage::new("de").expect("a plain tag")),
         quotation: Some(QuotationMarks::PointingIn),
         description: ProjectDescription::new("A weaver's daughter, and a war.")
             .expect("a plain description"),
@@ -353,7 +353,7 @@ fn a_new_language_brings_its_quotation_style_when_none_was_chosen() {
     let project = a_project_with(ProjectDetails::default());
     // and: details with only a language
     let french = ProjectDetails {
-        language: Some(BookLanguage::new("fr").expect("a plain tag")),
+        language: Some(WorkLanguage::new("fr").expect("a plain tag")),
         ..ProjectDetails::default()
     };
 
@@ -368,7 +368,7 @@ fn a_new_language_brings_its_quotation_style_when_none_was_chosen() {
 }
 
 #[test]
-fn details_that_leave_the_marks_as_they_look_do_not_restyle_the_book() {
+fn details_that_leave_the_marks_as_they_look_do_not_restyle_the_work() {
     // given: a project with details
     let project = a_project_with(some_details());
     // and: the same details with another description

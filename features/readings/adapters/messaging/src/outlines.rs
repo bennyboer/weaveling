@@ -21,7 +21,7 @@ impl KeptHandler for KeepOutlinesListener {
     const NAME: &'static str = "readings-keep-outlines";
     const LISTENS_TO: &'static [&'static str] = &[STATE_CHANGED];
 
-    /// Keeps the outline as it was told, or forgets the book once its outline is discarded.
+    /// Keeps the outline as it was told, or forgets the work once its outline is discarded.
     async fn take_in(
         &self,
         transaction: &mut Transaction,
@@ -31,7 +31,7 @@ impl KeptHandler for KeepOutlinesListener {
         if told.discarded {
             return Ok(self
                 .readings
-                .forget_book(Some(transaction), &told.project, message.occurred_at)
+                .forget_work(Some(transaction), &told.project, message.occurred_at)
                 .await?);
         }
 

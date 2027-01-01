@@ -12,14 +12,14 @@ use crate::writing::desk::WritingDesk;
 use crate::writing::history::{Step, Walking};
 use crate::writing::structure::Structure;
 
-/// Where a scene sits in the book: in a section, behind a scene or first in it.
+/// Where a scene sits in the work: in a section, behind a scene or first in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
     pub section: SectionId,
     pub after: Option<SceneId>,
 }
 
-/// A scene put from one place in the book to another, as the history keeps it.
+/// A scene put from one place in the work to another, as the history keeps it.
 /// No place means outside the work.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SceneMove {
@@ -61,7 +61,7 @@ impl SceneMove {
     }
 }
 
-/// Where a scene sits in the book now, or nothing when it is outside the work.
+/// Where a scene sits in the work now, or nothing when it is outside the work.
 fn place_of(structure: Structure, scene: &SceneId) -> Option<Place> {
     let section = structure.section_holding(scene)?;
     let scenes = structure.scenes_of(&section);

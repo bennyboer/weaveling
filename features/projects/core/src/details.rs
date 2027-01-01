@@ -7,19 +7,19 @@ use words::{TextRules, Unfit};
 pub use quotation::{InvalidQuotationMarks, QuotationMarks};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct BookLanguage(String);
+pub struct WorkLanguage(String);
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
-pub enum InvalidBookLanguage {
+pub enum InvalidWorkLanguage {
     #[error("{0:?} is not a language tag such as \"de\", \"en\" or \"en-GB\"")]
     NotATag(String),
 }
 
-impl BookLanguage {
+impl WorkLanguage {
     pub const MAX_CHARS: usize = 35;
 
-    pub fn new(raw: &str) -> Result<Self, InvalidBookLanguage> {
-        let refused = || InvalidBookLanguage::NotATag(raw.to_owned());
+    pub fn new(raw: &str) -> Result<Self, InvalidWorkLanguage> {
+        let refused = || InvalidWorkLanguage::NotATag(raw.to_owned());
         let trimmed = raw.trim();
 
         if trimmed.chars().count() > Self::MAX_CHARS {
@@ -56,7 +56,7 @@ impl BookLanguage {
     }
 }
 
-impl Display for BookLanguage {
+impl Display for WorkLanguage {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         Display::fmt(&self.0, f)
     }
@@ -87,7 +87,7 @@ impl Display for ProjectDescription {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProjectDetails {
-    pub language: Option<BookLanguage>,
+    pub language: Option<WorkLanguage>,
     pub quotation: Option<QuotationMarks>,
     pub description: ProjectDescription,
 }
@@ -108,16 +108,16 @@ mod tests {
     fn a_language_tag_is_kept_in_its_usual_case() {
         // expect: each tag is kept in the case its parts usually take
         assert_eq!(
-            BookLanguage::new("de").map(|it| it.to_string()),
+            WorkLanguage::new("de").map(|it| it.to_string()),
             Ok("de".to_owned())
         );
         assert_eq!(
-            BookLanguage::new(" EN-gb ").map(|it| it.to_string()),
+            WorkLanguage::new(" EN-gb ").map(|it| it.to_string()),
             Ok("en-GB".to_owned()),
             "the language lower case and the region upper, as `lang` expects them"
         );
         assert_eq!(
-            BookLanguage::new("sr-Latn-RS").map(|it| it.to_string()),
+            WorkLanguage::new("sr-Latn-RS").map(|it| it.to_string()),
             Ok("sr-Latn-RS".to_owned()),
             "and a script in title case"
         );
@@ -128,7 +128,7 @@ mod tests {
         // expect: each malformed tag is refused
         for refused in ["", "d", "deutsch", "de_DE", "en-", "12", "en-toolongpart"] {
             assert!(
-                BookLanguage::new(refused).is_err(),
+                WorkLanguage::new(refused).is_err(),
                 "{refused:?} should not pass as a language"
             );
         }

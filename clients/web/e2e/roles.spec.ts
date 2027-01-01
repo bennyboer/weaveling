@@ -45,7 +45,7 @@ async function signedInAs(page: Page, role: string): Promise<{ server: Server; p
 
 const views = (page: Page) => page.getByRole("navigation", { name: "Views" });
 
-async function aBoardAndABook(page: Page, project: string) {
+async function aBoardAndAWork(page: Page, project: string) {
   const idea = (
     await (await page.request.get(`${API}/ideas?project=${project}`)).json()
   ).ideas[0].id;
@@ -75,8 +75,8 @@ async function aBoardAndABook(page: Page, project: string) {
 test("a reader is shown no way to change the project, and no writing view", async ({ page }) => {
   // given: a reader signed in
   const { project } = await signedInAs(page, "reader");
-  // and: a project with a board and a book
-  await aBoardAndABook(page, project);
+  // and: a project with a board and a work
+  await aBoardAndAWork(page, project);
   // and: every change asked of the server recorded
   const changes: string[] = [];
   page.on("request", (request) => {

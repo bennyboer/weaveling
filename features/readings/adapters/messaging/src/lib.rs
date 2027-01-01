@@ -15,7 +15,7 @@ mod transformer;
 pub use access::{RememberRolesListener, RememberStandingListener};
 pub use copies::CatalogueReadingCopiesListener;
 pub use guests::LetGuestsReadListener;
-pub use languages::KeepBookLanguagesListener;
+pub use languages::KeepWorkLanguagesListener;
 pub use makers::ForgetMakersOfDeletedAccountsListener;
 pub use names::RememberAccountNamesListener;
 pub use outlines::KeepOutlinesListener;
@@ -26,4 +26,4 @@ pub use sweeping::{
     DeleteCopiesOfDeletedProjectListener, SWEEP_PROJECT, SweepCopiesOfDeletedProjectListener,
     SweepProjectDTO,
 };
-pub use titles::KeepBookTitlesListener;
+pub use titles::KeepWorkTitlesListener;

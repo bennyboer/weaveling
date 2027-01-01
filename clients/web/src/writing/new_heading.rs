@@ -22,7 +22,7 @@ pub fn pending_heading(after: SectionId, depth: usize, desk: WritingDesk) -> imp
     NewHeading::after(Some(after), desk).view(depth)
 }
 
-/// The heading a new section begins on: the book's first, or one after a section.
+/// The heading a new section begins on: the work's first, or one after a section.
 /// Typing begins the section and carries the words into it; left empty, the pending one is dropped.
 #[derive(Clone, Copy)]
 struct NewHeading {

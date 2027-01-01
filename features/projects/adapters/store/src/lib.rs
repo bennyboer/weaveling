@@ -1,7 +1,7 @@
 use eventsourcing::Codec;
 use projects_core::{
-    BookLanguage, InvalidBookLanguage, InvalidProjectName, InvalidQuotationMarks,
-    ProjectDescription, ProjectDetails, ProjectEvent, ProjectName, QuotationMarks,
+    InvalidProjectName, InvalidQuotationMarks, InvalidWorkLanguage, ProjectDescription,
+    ProjectDetails, ProjectEvent, ProjectName, QuotationMarks, WorkLanguage,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -114,8 +114,8 @@ impl From<InvalidProjectName> for UnreadableProjectEvent {
     }
 }
 
-impl From<InvalidBookLanguage> for UnreadableProjectEvent {
-    fn from(_: InvalidBookLanguage) -> Self {
+impl From<InvalidWorkLanguage> for UnreadableProjectEvent {
+    fn from(_: InvalidWorkLanguage) -> Self {
         Self::Language
     }
 }
@@ -132,7 +132,7 @@ fn details_of(
     description: &str,
 ) -> Result<ProjectDetails, UnreadableProjectEvent> {
     Ok(ProjectDetails {
-        language: language.as_deref().map(BookLanguage::new).transpose()?,
+        language: language.as_deref().map(WorkLanguage::new).transpose()?,
         quotation: quotation.as_deref().map(QuotationMarks::new).transpose()?,
         description: ProjectDescription::new(description)
             .map_err(|_| UnreadableProjectEvent::Description)?,
@@ -195,7 +195,7 @@ mod tests {
 
     fn some_details() -> ProjectDetails {
         ProjectDetails {
-            language: Some(BookLanguage::new("de").expect("a plain tag")),
+            language: Some(WorkLanguage::new("de").expect("a plain tag")),
             quotation: Some(QuotationMarks::PointingIn),
             description: ProjectDescription::new(
                 "A weaver's daughter.

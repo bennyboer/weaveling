@@ -13,8 +13,8 @@ mod project_tests;
 
 pub use catalog::{CatalogError, ProjectCatalog, ProjectSummary};
 pub use details::{
-    BookLanguage, InvalidBookLanguage, InvalidProjectDescription, InvalidQuotationMarks,
-    ProjectDescription, ProjectDetails, QuotationMarks,
+    InvalidProjectDescription, InvalidQuotationMarks, InvalidWorkLanguage, ProjectDescription,
+    ProjectDetails, QuotationMarks, WorkLanguage,
 };
 pub use error::ProjectsError;
 pub use id::ProjectId;

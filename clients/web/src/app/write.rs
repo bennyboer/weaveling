@@ -33,7 +33,7 @@ fn replacing() -> NavigateOptions {
 
 #[component]
 pub fn WritePage() -> impl IntoView {
-    writing_on(Side::Book)
+    writing_on(Side::Work)
 }
 
 #[component]

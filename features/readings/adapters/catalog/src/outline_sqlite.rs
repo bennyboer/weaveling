@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use readings_core::{BookOutline, CatalogError, KnownBooks, OutlinedSection, ProjectLink};
+use readings_core::{CatalogError, KnownWorks, OutlinedSection, ProjectLink, WorkOutline};
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transactions::Transaction;
@@ -7,53 +7,53 @@ use transactions::Transaction;
 use crate::kept;
 
 const KEEP_OUTLINE: &str = "
-    INSERT INTO books (project, sections, outline_version)
+    INSERT INTO works (project, sections, outline_version)
     SELECT ?1, ?2, ?3
-    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'book' AND id = ?1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'work' AND id = ?1)
     ON CONFLICT (project) DO UPDATE
     SET sections = excluded.sections, outline_version = excluded.outline_version
-    WHERE books.outline_version IS NULL OR books.outline_version < excluded.outline_version
+    WHERE works.outline_version IS NULL OR works.outline_version < excluded.outline_version
 ";
 
 const KEEP_TITLE: &str = "
-    INSERT INTO books (project, title, title_version)
+    INSERT INTO works (project, title, title_version)
     SELECT ?1, ?2, ?3
-    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'book' AND id = ?1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'work' AND id = ?1)
     ON CONFLICT (project) DO UPDATE
     SET title = excluded.title, title_version = excluded.title_version
-    WHERE books.title_version IS NULL OR books.title_version < excluded.title_version
+    WHERE works.title_version IS NULL OR works.title_version < excluded.title_version
 ";
 
 const KEEP_LANGUAGE: &str = "
-    INSERT INTO books (project, language, language_version)
+    INSERT INTO works (project, language, language_version)
     SELECT ?1, ?2, ?3
-    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'book' AND id = ?1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'work' AND id = ?1)
     ON CONFLICT (project) DO UPDATE
     SET language = excluded.language, language_version = excluded.language_version
-    WHERE books.language_version IS NULL OR books.language_version < excluded.language_version
+    WHERE works.language_version IS NULL OR works.language_version < excluded.language_version
 ";
 
 const LAY_TOMBSTONE: &str = "
-    INSERT INTO tombstones (kind, id, laid_at) VALUES ('book', ?1, ?2)
+    INSERT INTO tombstones (kind, id, laid_at) VALUES ('work', ?1, ?2)
     ON CONFLICT DO NOTHING
 ";
 
-const FORGET: &str = "DELETE FROM books WHERE project = ?1";
+const FORGET: &str = "DELETE FROM works WHERE project = ?1";
 
-const OUTLINE_OF: &str = "SELECT title, language, sections FROM books WHERE project = ?1";
+const OUTLINE_OF: &str = "SELECT title, language, sections FROM works WHERE project = ?1";
 
-pub struct SqliteKnownBooks {
+pub struct SqliteKnownWorks {
     pool: SqlitePool,
 }
 
-impl SqliteKnownBooks {
+impl SqliteKnownWorks {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
 }
 
 #[async_trait]
-impl KnownBooks for SqliteKnownBooks {
+impl KnownWorks for SqliteKnownWorks {
     async fn keep_outline(
         &self,
         transaction: &mut Transaction,
@@ -63,7 +63,7 @@ impl KnownBooks for SqliteKnownBooks {
     ) -> Result<bool, CatalogError> {
         let kept = sqlx::query(KEEP_OUTLINE)
             .bind(project.as_str())
-            .bind(kept::books::to_column(sections))
+            .bind(kept::works::to_column(sections))
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
             .execute(transactions::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
@@ -108,7 +108,7 @@ impl KnownBooks for SqliteKnownBooks {
         Ok(kept.rows_affected() > 0)
     }
 
-    async fn forget_book(
+    async fn forget_work(
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
@@ -129,7 +129,7 @@ impl KnownBooks for SqliteKnownBooks {
         Ok(())
     }
 
-    async fn outline_of(&self, project: &ProjectLink) -> Result<Option<BookOutline>, CatalogError> {
+    async fn outline_of(&self, project: &ProjectLink) -> Result<Option<WorkOutline>, CatalogError> {
         let Some(row) = sqlx::query(OUTLINE_OF)
             .bind(project.as_str())
             .fetch_optional(&self.pool)
@@ -142,12 +142,12 @@ impl KnownBooks for SqliteKnownBooks {
         let language: Option<String> = row.try_get("language").map_err(CatalogError::backend)?;
         let sections: Option<String> = row.try_get("sections").map_err(CatalogError::backend)?;
 
-        Ok(Some(BookOutline {
+        Ok(Some(WorkOutline {
             title: title.unwrap_or_default(),
             language,
             sections: sections
                 .as_deref()
-                .map(kept::books::read)
+                .map(kept::works::read)
                 .transpose()?
                 .unwrap_or_default(),
         }))

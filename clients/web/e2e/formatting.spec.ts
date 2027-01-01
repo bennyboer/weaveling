@@ -1,15 +1,15 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookWithScenes } from "./support/book";
+import { aWorkWithScenes } from "./support/work";
 import { aNewProject } from "./support/shell";
 import { openTheWritingView, scene } from "./support/writing";
 
 const toolbar = (page: Page) => page.getByRole("toolbar", { name: "Formatting" });
 
-/// Writes a sentence into a scene of a new book, and selects its first word with the keyboard.
+/// Writes a sentence into a scene of a new work, and selects its first word with the keyboard.
 async function aWordSelected(page: Page, named: string): Promise<string> {
   await aNewProject(page, named);
-  const [only] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [only] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await openTheWritingView(page);
   await scene(page, only).click();
   await page.keyboard.type("She never returned.");

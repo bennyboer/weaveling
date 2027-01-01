@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use leptos::{IntoView, html};
 use live_contract::FrameDTO;
-use readings_contract::BookChangeDTO;
+use readings_contract::WorkChangeDTO;
 
 use crate::feedback::column::Allowed;
 use crate::feedback::column::Commenting;
@@ -15,7 +15,7 @@ use crate::readings::comment_on_live;
 use crate::readings::contents::Contents;
 use crate::readings::copy_tools;
 use crate::readings::left_off::Progress;
-use crate::readings::model::{Applied, Book};
+use crate::readings::model::{Applied, Work};
 use crate::readings::passage::PassageOffer;
 use crate::readings::reading_bar::{ReadingBar, WhatIsRead};
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
@@ -33,7 +33,7 @@ use crate::shared::networking::problem;
 use crate::shared::networking::problem::Refused;
 use crate::speech;
 
-pub(crate) use crate::readings::book_text::safe_link;
+pub(crate) use crate::readings::work_text::safe_link;
 
 /// Where whether the contents were left open is kept.
 const CONTENTS_KEPT: &str = "weaveling.reading-contents";
@@ -46,7 +46,7 @@ const LYING_OVER_THE_TEXT: &str = "(width <= 60rem)";
 /// Where the contents and a copy's feedback do not both fit beside the text, the feedback starts closed.
 const ROOM_FOR_BOTH: &str = "(width > 82.5rem)";
 
-/// The work to read: the live book, or a reading copy of it.
+/// The work to read: the live work, or a reading copy of it.
 /// Above the text, the switcher chooses between them.
 pub fn reading_view(
     slug: String,
@@ -69,7 +69,7 @@ struct Project {
     copies: LocalResource<Vec<ListedReadingCopy>>,
 }
 
-/// A work as it is read: the live book or a reading copy of it, between the contents on the left
+/// A work as it is read: the live work or a reading copy of it, between the contents on the left
 /// and, in a copy, its feedback on the right.
 /// Built once, it reads the copy, or follows the live work as it is written.
 #[derive(Clone, Copy)]
@@ -78,7 +78,7 @@ struct ReadingView {
     project: Option<Project>,
     /// The reading copy read; none on the live work.
     reading_copy: Option<StoredValue<ReadingCopyId>>,
-    book: RwSignal<Option<Book>>,
+    work: RwSignal<Option<Work>>,
     /// What failed in reading the work, shown in its place.
     failed: Refused,
     /// The reading copy read, as it is listed.
@@ -102,15 +102,15 @@ impl ReadingView {
     ) -> Self {
         let (rail, said) = crate::readings::view::drawers(reading_copy.is_some());
         let project = route::project_id(&slug);
-        let book = RwSignal::new(None);
+        let work = RwSignal::new(None);
         let failed = Refused::new();
         let chosen = RwSignal::new(None);
         Mentionable::provided_for(&project, reading_copy.as_ref());
         match &reading_copy {
-            None => crate::readings::view::follow_the_live_work(project.clone(), book, failed),
+            None => crate::readings::view::follow_the_live_work(project.clone(), work, failed),
             Some(reading_copy) => CopyToRead {
                 reading_copy: reading_copy.clone(),
-                book,
+                work,
                 chosen,
                 failed,
                 gone: copy_gone,
@@ -140,7 +140,7 @@ impl ReadingView {
                 copies,
             }),
             reading_copy: reading_copy.clone().map(StoredValue::new),
-            book,
+            work,
             failed,
             chosen,
             rail,
@@ -155,12 +155,12 @@ impl ReadingView {
 
     fn as_a_guest(reading_copy: ReadingCopyId, copy_gone: RwSignal<bool>) -> Self {
         let (rail, said) = crate::readings::view::drawers(true);
-        let book = RwSignal::new(None);
+        let work = RwSignal::new(None);
         let failed = Refused::new();
         let chosen = RwSignal::new(None);
         CopyToRead {
             reading_copy: reading_copy.clone(),
-            book,
+            work,
             chosen,
             failed,
             gone: copy_gone,
@@ -171,7 +171,7 @@ impl ReadingView {
         Self {
             project: None,
             reading_copy: Some(StoredValue::new(reading_copy.clone())),
-            book,
+            work,
             failed,
             chosen,
             rail,
@@ -190,12 +190,12 @@ impl ReadingView {
 
     /// The work once it is read, or what failed in its place.
     fn view(self) -> impl IntoView {
-        let has_book = Memo::new(move |_| self.book.with(Option::is_some));
+        let has_work = Memo::new(move |_| self.work.with(Option::is_some));
 
         move || {
             if let Some(failure) = self.failed.failure() {
                 Some(problem::problem(failure).into_any())
-            } else if has_book.get() {
+            } else if has_work.get() {
                 Some(match self.project {
                     Some(project) => self.in_the_project(project).into_any(),
                     None => self.for_a_guest().into_any(),
@@ -238,7 +238,7 @@ impl ReadingView {
         let on_the_live_work = self
             .reading_copy
             .is_none()
-            .then(|| comment_on_live::asked(project.slug.get_value(), self.commenting, self.book));
+            .then(|| comment_on_live::asked(project.slug.get_value(), self.commenting, self.work));
 
         (
             self.read(bar.into_any(), feedback),
@@ -290,7 +290,7 @@ impl ReadingView {
             reading_copy: reading_copy.get_value(),
             commenting: self.commenting,
             drawer: self.said,
-            book: self.book,
+            work: self.work,
             allowed: self.allowed,
             project: self.project.map(|project| project.slug.get_value()),
         })
@@ -304,14 +304,14 @@ impl ReadingView {
         match open_project.filter(|_| self.reading_copy.is_none()) {
             Some(open_project) => open_project.language(),
             None => self
-                .book
-                .with(|held| held.as_ref().and_then(|book| book.language.clone())),
+                .work
+                .with(|held| held.as_ref().and_then(|work| work.language.clone())),
         }
     }
 
     fn read(self, bar: AnyView, feedback: Option<AnyView>) -> impl IntoView {
         let title = Memo::new(move |_| {
-            self.book
+            self.work
                 .with(|held| held.as_ref().map(|held| held.title.clone()))
                 .unwrap_or_default()
         });
@@ -319,7 +319,7 @@ impl ReadingView {
         let open_project = use_context::<OpenProject>();
 
         (
-            Contents::of(self.book, self.rail, self.commenting).view(),
+            Contents::of(self.work, self.rail, self.commenting).view(),
             html::div()
                 .class("reading-view")
                 .attr("data-text-size", move || self.set_up.text_size())
@@ -329,11 +329,11 @@ impl ReadingView {
                 .child((
                     bar,
                     html::article()
-                        .class("book")
+                        .class("work")
                         .attr("lang", move || self.language(open_project))
                         .child((
                             html::h1().child(move || title.get()),
-                            crate::readings::book_text::parts(self.book, self.commenting),
+                            crate::readings::work_text::parts(self.work, self.commenting),
                             PassageOffer::in_the_text(self.commenting).view(),
                         )),
                 )),
@@ -355,8 +355,8 @@ fn drawers(in_a_copy: bool) -> (Drawer, Drawer) {
     (rail, said)
 }
 
-/// Follows the live book as it is written: each change told swaps in the piece that changed.
-fn follow_the_live_work(project: ProjectId, book: RwSignal<Option<Book>>, failed: Refused) {
+/// Follows the live work as it is written: each change told swaps in the piece that changed.
+fn follow_the_live_work(project: ProjectId, work: RwSignal<Option<Work>>, failed: Refused) {
     let asking = Asking::new();
     let reading_now = StoredValue::new(false);
     let followed = StoredValue::new(project.clone());
@@ -366,13 +366,13 @@ fn follow_the_live_work(project: ProjectId, book: RwSignal<Option<Book>>, failed
         reading_now.set_value(true);
 
         async move {
-            let read = service::live_book(&project).await;
+            let read = service::live_work(&project).await;
             if asking.is_latest(asked) {
                 reading_now.set_value(false);
                 match read {
                     Ok(read) => {
                         failed.clear();
-                        book.update(|held| {
+                        work.update(|held| {
                             let read = match held.as_ref() {
                                 Some(before) => read.keeping_unchanged(before),
                                 None => read,
@@ -386,10 +386,10 @@ fn follow_the_live_work(project: ProjectId, book: RwSignal<Option<Book>>, failed
         }
     });
     let heard = move |told: FrameDTO| {
-        let Ok(change) = serde_json::from_value::<BookChangeDTO>(told.event) else {
+        let Ok(change) = serde_json::from_value::<WorkChangeDTO>(told.event) else {
             return;
         };
-        let applied = book
+        let applied = work
             .try_update(|held| {
                 held.as_mut()
                     .map(|held| held.apply(crate::readings::model::to_change(change)))
@@ -409,11 +409,11 @@ fn follow_the_live_work(project: ProjectId, book: RwSignal<Option<Book>>, failed
     on_cleanup(move || following.set_value(None));
 }
 
-/// A reading copy to read, and where what is read of it goes: the book, the copy as it is listed,
+/// A reading copy to read, and where what is read of it goes: the work, the copy as it is listed,
 /// what failed, and whether the copy is gone.
 struct CopyToRead {
     reading_copy: ReadingCopyId,
-    book: RwSignal<Option<Book>>,
+    work: RwSignal<Option<Work>>,
     chosen: RwSignal<Option<ListedReadingCopy>>,
     failed: Refused,
     gone: RwSignal<bool>,
@@ -426,7 +426,7 @@ impl CopyToRead {
             match service::reading_copy(&self.reading_copy).await {
                 Ok((listed, read)) => {
                     _ = self.chosen.try_set(Some(listed));
-                    _ = self.book.try_set(Some(read));
+                    _ = self.work.try_set(Some(read));
                 }
                 Err(ApiError::NotFound(_)) => _ = self.gone.try_set(true),
                 Err(failure) => self.failed.tell(failure),

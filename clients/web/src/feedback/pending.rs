@@ -16,7 +16,7 @@ use crate::scenes::model::SceneId;
 const GATHERED_FOR: Duration = Duration::from_millis(100);
 
 /// The feedback given and pending, not done yet, in the project being written: how much on each scene and on each section itself,
-/// for the whole book, and the passages it is about in the scenes drawn now alone, so a long book with much feedback
+/// for the whole work, and the passages it is about in the scenes drawn now alone, so a long work with much feedback
 /// asks only for what is in sight. Each scene drawn is watched until it is let go of; the passages of scenes coming
 /// into sight are asked for together. All of it is asked for again whenever a piece is marked done or not done there,
 /// and whenever the feedback given in the project changes, as it is followed live.

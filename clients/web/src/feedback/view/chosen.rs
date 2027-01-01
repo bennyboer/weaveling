@@ -5,7 +5,7 @@ use crate::feedback::model::Feedback;
 use crate::feedback::service::Asked;
 use crate::outline::model::SectionId;
 use crate::projects::model::ProjectId;
-use crate::readings::model::BookOutline;
+use crate::readings::model::WorkOutline;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::scenes::model::SceneId;
 
@@ -38,7 +38,7 @@ impl Narrowed {
     }
 
     /// Which of the project's feedback is paged through: a section with the sections under it and every scene in them.
-    pub(super) fn asked(&self, project: &ProjectId, book: Option<&BookOutline>) -> Asked {
+    pub(super) fn asked(&self, project: &ProjectId, work: Option<&WorkOutline>) -> Asked {
         let in_project = Asked::in_project(project);
         match self {
             Self::Anything => in_project,
@@ -51,7 +51,7 @@ impl Narrowed {
                 ..in_project
             },
             Self::Section(section) => {
-                let (scenes, sections) = held_in(section, book);
+                let (scenes, sections) = held_in(section, work);
                 Asked {
                     scenes,
                     sections,
@@ -62,17 +62,17 @@ impl Narrowed {
     }
 }
 
-/// A section, the sections under it, and every scene in them, as the book reads now.
+/// A section, the sections under it, and every scene in them, as the work reads now.
 pub(super) fn held_in(
     section: &SectionId,
-    book: Option<&BookOutline>,
+    work: Option<&WorkOutline>,
 ) -> (Vec<SceneId>, Vec<SectionId>) {
     let mut scenes = Vec::new();
     let mut sections = vec![section.clone()];
-    let Some(book) = book else {
+    let Some(work) = work else {
         return (scenes, sections);
     };
-    let mut outlined = book
+    let mut outlined = work
         .sections
         .iter()
         .skip_while(|outlined| &outlined.section != section);
@@ -123,8 +123,8 @@ pub(super) struct Chosen {
     pub(super) newest_first: RwSignal<bool>,
     pub(super) narrowed: RwSignal<Narrowed>,
     pub(super) by: RwSignal<Option<String>>,
-    /// The project's live book, which tells what a section holds and names the places feedback is on.
-    pub(super) book: RwSignal<Option<BookOutline>>,
+    /// The project's live work, which tells what a section holds and names the places feedback is on.
+    pub(super) work: RwSignal<Option<WorkOutline>>,
 }
 
 impl Chosen {
@@ -135,17 +135,17 @@ impl Chosen {
             newest_first: RwSignal::new(true),
             narrowed: RwSignal::new(Narrowed::Anything),
             by: RwSignal::new(None),
-            book: RwSignal::new(None),
+            work: RwSignal::new(None),
         }
     }
 
-    /// Which of the project's feedback is asked for, as chosen and as the book reads now.
+    /// Which of the project's feedback is asked for, as chosen and as the work reads now.
     pub(super) fn asked(self) -> Asked {
         let given_by = self.by.get().into_iter().collect();
         let narrowed = self.project.with_value(|project| {
-            self.book.with(|book| {
+            self.work.with(|work| {
                 self.narrowed
-                    .with(|narrowed| narrowed.asked(project, book.as_ref()))
+                    .with(|narrowed| narrowed.asked(project, work.as_ref()))
             })
         });
 

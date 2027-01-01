@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "./support/test";
 
 import { aNewProject, openTheBoard, openView, views } from "./support/shell";
-import { aBookWithScenes } from "./support/book";
+import { aWorkWithScenes } from "./support/work";
 import { flow, gapBelow, scene } from "./support/writing";
 
 const masthead = (page: Page) => page.locator(".masthead");
@@ -21,7 +21,7 @@ const opacityOf = (page: Page, selector: string) =>
 
 async function writingIn(page: Page, named: string) {
   const title = await aNewProject(page, named);
-  const scenes = await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 });
   await openView(page, "Write");
   await expect(flow(page)).toBeVisible();
 
@@ -58,7 +58,7 @@ test("Ctrl+Shift+F goes into focus mode and out again", async ({ page }) => {
 test("the button in the status bar goes into focus mode and out again", async ({
   page,
 }) => {
-  // given: a book open in the writing view
+  // given: a work open in the writing view
   await writingIn(page, "Button");
 
   // when: the focus button is pressed
@@ -73,7 +73,7 @@ test("the button in the status bar goes into focus mode and out again", async ({
 });
 
 test("the quiet line names the section being written in", async ({ page }) => {
-  // given: a book in focus mode
+  // given: a work in focus mode
   const { title, scenes } = await writingIn(page, "Following");
   await focusButton(page).click();
 
@@ -87,7 +87,7 @@ test("the quiet line names the section being written in", async ({ page }) => {
 test("the drawers go while focused, and come back as they were", async ({
   page,
 }) => {
-  // given: a book with its contents open
+  // given: a work with its contents open
   await writingIn(page, "Drawers");
   await page.getByRole("button", { name: "Contents", exact: true }).click();
   const contents = page.getByRole("complementary", { name: "Contents" });
@@ -110,7 +110,7 @@ test("the drawers go while focused, and come back as they were", async ({
 });
 
 test("the status bar fades back until it is hovered", async ({ page }) => {
-  // given: a book open in the writing view, its status bar plain
+  // given: a work open in the writing view, its status bar plain
   await writingIn(page, "Fading");
   expect(await opacityOf(page, ".status-bar")).toBe(1);
 
@@ -168,7 +168,7 @@ test("while focused, a margin's menu shows only when its line is hovered", async
 test("focus mode is not kept: a reload or another view leaves it", async ({
   page,
 }) => {
-  // given: a book in focus mode
+  // given: a work in focus mode
   await writingIn(page, "NotKept");
   await focusButton(page).click();
   await expect(masthead(page)).toBeHidden();
@@ -189,7 +189,7 @@ test("focus mode is not kept: a reload or another view leaves it", async ({
 });
 
 test("focused, the prose is set larger", async ({ page }) => {
-  // given: a book open in the writing view
+  // given: a work open in the writing view
   const { scenes } = await writingIn(page, "Larger");
   const size = () =>
     scene(page, scenes["Part One"][0]).evaluate((prose) =>
@@ -209,8 +209,8 @@ test("focused, the prose is set larger", async ({ page }) => {
 });
 
 const shown = (page: Page) =>
-  flow(page).evaluate((book) =>
-    [...book.querySelectorAll(".ProseMirror > p, .heading")].map((part) =>
+  flow(page).evaluate((work) =>
+    [...work.querySelectorAll(".ProseMirror > p, .heading")].map((part) =>
       Number(getComputedStyle(part).opacity),
     ),
   );
@@ -292,7 +292,7 @@ test("in focus mode the break between scenes is dimmed, and shown whole while it
 }) => {
   // given: an author writing in the first of two scenes, in focus mode
   await aNewProject(page, "FocusBreak");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first] = scenes["Part One"];
   await openView(page, "Write");
   await scene(page, first).click();

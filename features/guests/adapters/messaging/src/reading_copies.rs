@@ -231,7 +231,7 @@ mod tests {
         for message in [
             told(
                 MADE,
-                json!({ "version": 0, "name": "MADE", "copy_name": "Draft", "extent": { "kind": "book" }, "open_until": null, "deleted_on": null }),
+                json!({ "version": 0, "name": "MADE", "copy_name": "Draft", "extent": { "kind": "work" }, "open_until": null, "deleted_on": null }),
                 1,
             ),
             told(

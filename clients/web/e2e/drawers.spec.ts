@@ -8,7 +8,7 @@ import {
   openView,
   views,
 } from "./support/shell";
-import { aBookShaped } from "./support/book";
+import { aWorkShaped } from "./support/work";
 import { flow, rail } from "./support/writing";
 
 const tray = (page: Page) =>
@@ -23,7 +23,7 @@ const trayHandle = (page: Page) =>
 async function aWritingView(page: Page, width = 1440) {
   await page.setViewportSize({ width, height: 800 });
   await aNewProject(page, "Drawers");
-  const { outline, ids } = await aBookShaped(page, [{ title: "Part One" }]);
+  const { outline, ids } = await aWorkShaped(page, [{ title: "Part One" }]);
   const scene = await aSceneMade(page);
   const attached = await page.request.post(
     `${API}/outlines/${outline}/attachments`,
@@ -118,16 +118,16 @@ test("a drawer is never wider than the window allows, even one kept from a wider
   // given: a drawer width kept from a far wider window
   await aWritingView(page);
   await page.evaluate(() =>
-    localStorage.setItem("weaveling.book-rail.width", "5000"),
+    localStorage.setItem("weaveling.work-rail.width", "5000"),
   );
   await page.reload();
   // when: the drawer is opened
   await page.getByRole("button", { name: "Contents", exact: true }).click();
 
-  // then: it leaves the book in sight beside it
+  // then: it leaves the work in sight beside it
   expect(
     await widthOf(page, rail(page)),
-    "the book stays in sight beside it",
+    "the work stays in sight beside it",
   ).toBe(1440 - 160);
 
   // when: the window is made narrower
@@ -155,7 +155,7 @@ test("on a phone a drawer takes nearly the whole screen and has no edge to drag,
   // given: a drawer drawn narrow on a wide window
   await aWritingView(page);
   await page.evaluate(() =>
-    localStorage.setItem("weaveling.book-rail.width", "240"),
+    localStorage.setItem("weaveling.work-rail.width", "240"),
   );
 
   // when: the window is phone-sized and the drawer opened
@@ -201,27 +201,27 @@ test("a drawer's edge moves with the arrow keys", async ({ page }) => {
   await expect(railHandle(page)).toHaveAttribute("aria-valuenow", "352");
 });
 
-test("on a phone, the drawers open from a bar above the book, with no tabs over it", async ({
+test("on a phone, the drawers open from a bar above the work, with no tabs over it", async ({
   page,
 }) => {
   // given: a phone
   await aWritingView(page, 375);
 
-  // then: no drawer tabs lie over the book, the buttons sit above it, each named
-  await expect(page.locator(".book-rail-tab")).toBeHidden();
+  // then: no drawer tabs lie over the work, the buttons sit above it, each named
+  await expect(page.locator(".work-rail-tab")).toBeHidden();
   await expect(page.locator(".scene-tray-tab")).toBeHidden();
   const contents = page.getByRole("button", { name: "Contents", exact: true });
   const thisScene = page.getByRole("button", {
     name: "This scene",
     exact: true,
   });
-  const book = (await page.locator(".writing").boundingBox())!;
+  const work = (await page.locator(".writing").boundingBox())!;
   for (const [button, named] of [
     [contents, "Contents"],
     [thisScene, "This scene"],
   ] as const) {
     const seen = (await button.boundingBox())!;
-    expect(seen.y, "it sits above the book").toBeLessThan(book.y);
+    expect(seen.y, "it sits above the work").toBeLessThan(work.y);
     await expect(button).toHaveText(named);
   }
 
@@ -243,10 +243,10 @@ test("on a phone, the drawers open from a bar above the book, with no tabs over 
   await expect(tray(page), "the same button puts it away").toBeHidden();
 });
 
-test("where the drawers lie over the book, opening one puts the other away", async ({
+test("where the drawers lie over the work, opening one puts the other away", async ({
   page,
 }) => {
-  // given: a window where the drawers lie over the book
+  // given: a window where the drawers lie over the work
   await aWritingView(page, 900);
 
   // and: the scene's drawer open
@@ -266,13 +266,13 @@ test("where the drawers lie over the book, opening one puts the other away", asy
   await expect(rail(page)).toBeHidden();
 });
 
-test("beside a wide book both drawers stay open, and the one opened last gives way", async ({
+test("beside a wide work both drawers stay open, and the one opened last gives way", async ({
   page,
 }) => {
   // given: a wide window and drawers kept wide
   await aWritingView(page, 1440);
   await page.evaluate(() => {
-    localStorage.setItem("weaveling.book-rail.width", "800");
+    localStorage.setItem("weaveling.work-rail.width", "800");
     localStorage.setItem("weaveling.inspector.width", "800");
   });
   await page.reload();
@@ -308,22 +308,22 @@ test("beside a wide book both drawers stay open, and the one opened last gives w
     .toBe(1200 - 160 - 800);
 });
 
-test("the drawers lie over the book and move nothing in it", async ({
+test("the drawers lie over the work and move nothing in it", async ({
   page,
 }) => {
-  // given: a book open in a wide window
+  // given: a work open in a wide window
   await aWritingView(page, 1440);
   const before = (await flow(page).boundingBox())!;
 
   // when: the contents are opened
   await page.getByRole("button", { name: "Contents", exact: true }).click();
-  // then: the book does not move
+  // then: the work does not move
   await expect(rail(page)).toBeVisible();
   expect((await flow(page).boundingBox())!).toEqual(before);
 
   // when: the scene's drawer is opened
   await page.getByRole("button", { name: "This scene", exact: true }).click();
-  // then: the book does not move
+  // then: the work does not move
   await expect(tray(page)).toBeVisible();
   expect((await flow(page).boundingBox())!).toEqual(before);
 });

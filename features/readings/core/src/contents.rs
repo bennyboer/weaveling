@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use crate::link::{AssetLink, ProjectLink, SceneLink, SectionLink};
 
-/// The text of a book as a reader sees it, in reading order.
+/// The text of a work as a reader sees it, in reading order.
 /// Sections and scenes follow each other flat; a section's depth says how far it is nested.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Contents {
@@ -121,7 +121,7 @@ mod tests {
     }
 
     #[test]
-    fn the_assets_of_a_book_are_those_its_figures_show_nested_ones_too_each_once() {
+    fn the_assets_of_a_work_are_those_its_figures_show_nested_ones_too_each_once() {
         // given: two scenes showing assets, one in a quote and one in a list, and one shown twice
         let contents = Contents {
             project: ProjectLink::from("project_loom"),

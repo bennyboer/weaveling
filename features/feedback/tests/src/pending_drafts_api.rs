@@ -58,7 +58,7 @@ async fn heard_made(feedback: &Fed) {
                 "version": 0,
                 "name": "MADE",
                 "copy_name": "For Lena",
-                "extent": { "kind": "book" },
+                "extent": { "kind": "work" },
                 "open_until": null,
                 "deleted_on": null,
             }),

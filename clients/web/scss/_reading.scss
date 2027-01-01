@@ -5,7 +5,7 @@
   padding: 0 1.5rem;
 }
 
-.reading-view .book {
+.reading-view .work {
   padding: 3.5rem 0 50vh;
   font: 300 1.25rem/1.6 var(--reading);
 
@@ -337,7 +337,7 @@
   }
 }
 
-.reading-view .reading-bar + .book {
+.reading-view .reading-bar + .work {
   padding-top: 2.5rem;
 }
 
@@ -602,7 +602,7 @@
 }
 
 /* Gone back to, a block lies below the note that says so, rather than under it. */
-.reading-view .book [data-block] {
+.reading-view .work [data-block] {
   scroll-margin-top: 4.5rem;
 }
 
@@ -736,7 +736,7 @@
   }
 }
 
-.reading-view .book {
+.reading-view .work {
   .section-head,
   .scene {
     position: relative;
@@ -896,7 +896,7 @@
 }
 
 /* The text alone keeps the margin, so the switcher above it keeps its width. */
-.reading-view .book:has(.comment-here) {
+.reading-view .work:has(.comment-here) {
   padding-left: 1.75rem;
 
   @media (width <= 46rem) {
@@ -906,14 +906,14 @@
 
 /* With the contents open, their tab hangs at the text's left edge, so the margin makes room for it too. */
 @media (width > 46rem) {
-  body:has(#reading-contents:not([hidden])) .reading-view .book:has(.comment-here) {
+  body:has(#reading-contents:not([hidden])) .reading-view .work:has(.comment-here) {
     padding-left: 4.75rem;
   }
 }
 
 /* The offer to comment on a passage, standing below the last line selected and scrolling with the text;
    whoever may leave remarks finds a remark offered beside it. */
-.reading-view .book {
+.reading-view .work {
   position: relative;
 
   /* One raised box holding the offers side by side, a thin line between them. */
@@ -1004,7 +1004,7 @@
   }
 }
 
-.reading-view .book,
+.reading-view .work,
 #reading-feedback {
   .pointed-at,
   .pointing {

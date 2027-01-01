@@ -121,7 +121,7 @@ pub mod refused {
     pub const NAME_BLANK: &str = "project-name-blank";
     pub const NAME_CONTROL_CHARACTER: &str = "project-name-control-character";
     pub const NAME_TOO_LONG: &str = "project-name-too-long";
-    pub const LANGUAGE_NOT_A_TAG: &str = "book-language-not-a-tag";
+    pub const LANGUAGE_NOT_A_TAG: &str = "work-language-not-a-tag";
     pub const QUOTATION_UNKNOWN: &str = "quotation-marks-unknown";
     pub const DESCRIPTION_CONTROL_CHARACTER: &str = "project-description-control-character";
     pub const DESCRIPTION_TOO_LONG: &str = "project-description-too-long";

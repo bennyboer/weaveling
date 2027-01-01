@@ -82,7 +82,7 @@ async fn heard(listener: &Arc<dyn Listener>, message: Message) {
         .expect("the listener should take this message");
 }
 
-async fn a_book(wired: &Wired) -> (OutlineId, SectionId) {
+async fn a_work(wired: &Wired) -> (OutlineId, SectionId) {
     let outline = wired
         .outlines
         .open(A_PROJECT, &eventsourcing::an_author())
@@ -127,9 +127,9 @@ async fn attached(
 
 #[tokio::test]
 async fn an_idea_or_a_scene_of_another_project_is_not_there_for_an_outline() {
-    // given: a book of one project
+    // given: a work of one project
     let wired = a_workbench();
-    let book = a_book(&wired).await;
+    let work = a_work(&wired).await;
     // and: an idea and a scene heard of in another, their ids known from elsewhere
     heard(
         &wired.remembering_projects_of_ideas,
@@ -142,9 +142,9 @@ async fn an_idea_or_a_scene_of_another_project_is_not_there_for_an_outline() {
     )
     .await;
 
-    // when: each is attached to the book
-    let idea = attached(&wired, book, Attachment::idea("idea_strange")).await;
-    let scene = attached(&wired, book, Attachment::scene("scene_strange")).await;
+    // when: each is attached to the work
+    let idea = attached(&wired, work, Attachment::idea("idea_strange")).await;
+    let scene = attached(&wired, work, Attachment::scene("scene_strange")).await;
 
     // then: neither is there
     assert!(
@@ -159,10 +159,10 @@ async fn an_idea_or_a_scene_of_another_project_is_not_there_for_an_outline() {
 }
 
 #[tokio::test]
-async fn an_idea_or_a_scene_of_the_project_of_the_book_or_not_heard_of_yet_is_attached() {
-    // given: a book of one project
+async fn an_idea_or_a_scene_of_the_project_of_the_work_or_not_heard_of_yet_is_attached() {
+    // given: a work of one project
     let wired = a_workbench();
-    let book = a_book(&wired).await;
+    let work = a_work(&wired).await;
     // and: an idea and a scene heard of in that project
     heard(
         &wired.remembering_projects_of_ideas,
@@ -184,7 +184,7 @@ async fn an_idea_or_a_scene_of_the_project_of_the_book_or_not_heard_of_yet_is_at
     ];
     let mut outcomes = Vec::new();
     for attachment in attaching {
-        outcomes.push(attached(&wired, book, attachment).await);
+        outcomes.push(attached(&wired, work, attachment).await);
     }
 
     // then: every one is
@@ -197,9 +197,9 @@ async fn an_idea_or_a_scene_of_the_project_of_the_book_or_not_heard_of_yet_is_at
 
 #[tokio::test]
 async fn the_projects_of_a_deleted_idea_and_a_deleted_scene_are_forgotten() {
-    // given: a book of one project
+    // given: a work of one project
     let wired = a_workbench();
-    let book = a_book(&wired).await;
+    let work = a_work(&wired).await;
     // and: an idea and a scene of another project, heard of and then gone
     heard(
         &wired.remembering_projects_of_ideas,
@@ -214,9 +214,9 @@ async fn the_projects_of_a_deleted_idea_and_a_deleted_scene_are_forgotten() {
     heard(&wired.on_idea_deleted, idea_deleted("idea_gone")).await;
     heard(&wired.on_scene_deleted, deleted("scene_gone")).await;
 
-    // when: each is attached to the book
-    let idea = attached(&wired, book, Attachment::idea("idea_gone")).await;
-    let scene = attached(&wired, book, Attachment::scene("scene_gone")).await;
+    // when: each is attached to the work
+    let idea = attached(&wired, work, Attachment::idea("idea_gone")).await;
+    let scene = attached(&wired, work, Attachment::scene("scene_gone")).await;
 
     // then: their projects are no longer known to refuse them by
     assert!(

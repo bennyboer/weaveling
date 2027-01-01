@@ -74,7 +74,7 @@ The listener `remember-who-is-leaving` receives `account.deletion-asked` and `ac
 It stores, by the account's version, until when the account is leaving, or that it is kept after all (`remember_leaving`, `leaving`, in `leaving_accounts` on PostgreSQL and SQLite).
 An older message that arrives after a newer one changes nothing.
 Changing a leaving account's role is refused with `MembersCoreError::Leaving`, 409 `member-leaving`.
-So nobody hands a book to an account that is about to go.
+So nobody hands a work to an account that is about to go.
 A leaving account can still be removed.
 The members list shows until when each leaving member stays, `leaving_until`.
 

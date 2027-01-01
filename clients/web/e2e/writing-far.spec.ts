@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookWithScenes } from "./support/book";
+import { aWorkWithScenes } from "./support/work";
 import { aNewProject, API, openView, views } from "./support/shell";
 import { withAccounts } from "./support/signed-in";
 import {
@@ -22,9 +22,9 @@ const sceneCarried = (frame: string | Buffer) => {
   return bytes.subarray(2, 2 + length).toString();
 };
 
-async function aLongBookWrittenAtItsStart(page: Page, named: string) {
+async function aLongWorkWrittenAtItsStart(page: Page, named: string) {
   await aNewProject(page, named);
-  const scenes = await aBookWithScenes(page, { "Part One": 60 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 60 });
   const [first] = scenes["Part One"];
   await openTheWritingView(page);
   await scene(page, first).click();
@@ -44,9 +44,9 @@ const nobodyWriting = (page: Page) =>
 test("a scene whose text has not arrived still counts, by what the server last counted", async ({
   page,
 }) => {
-  // given: a book of two sections with a scene written in the second
+  // given: a work of two sections with a scene written in the second
   await aNewProject(page, "CountedByTheServer");
-  const scenes = await aBookWithScenes(page, { "Part One": 1, "Part Two": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1, "Part Two": 1 });
   const [later] = scenes["Part Two"];
   await openTheWritingView(page);
   await scene(page, later).click();
@@ -82,7 +82,7 @@ test("a scene whose text has not arrived still counts, by what the server last c
       }
     });
   });
-  // when: the page is reloaded and the whole book counted
+  // when: the page is reloaded and the whole work counted
   await page.reload();
   await expect(scene(page, later)).toBeVisible();
   await wordCount(page).click();
@@ -94,9 +94,9 @@ test("a scene whose text has not arrived still counts, by what the server last c
 test("what the server last counted never stands over what is being written", async ({
   page,
 }) => {
-  // given: a book of one scene with three words
+  // given: a work of one scene with three words
   await aNewProject(page, "CountedLate");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const [only] = scenes["Part One"];
   await openTheWritingView(page);
   await scene(page, only).click();
@@ -154,9 +154,9 @@ test("a scene far from the window waits without an editor, and gets one as it co
       }
     }),
   );
-  // and: a long book open in the writing view
+  // and: a long work open in the writing view
   await aNewProject(page, "FarAndNear");
-  const scenes = await aBookWithScenes(page, { "Part One": 60 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 60 });
   const last = scenes["Part One"][59];
   await openTheWritingView(page);
   await expect(scene(page, scenes["Part One"][0])).toBeVisible();
@@ -180,12 +180,12 @@ test("a scene far from the window waits without an editor, and gets one as it co
   await expect(waiting).toHaveCount(0);
 });
 
-test("landing where the author left off reaches a scene far down the book", async ({
+test("landing where the author left off reaches a scene far down the work", async ({
   page,
 }) => {
-  // given: a long book with its last scene written
+  // given: a long work with its last scene written
   await aNewProject(page, "FarLanding");
-  const scenes = await aBookWithScenes(page, { "Part One": 60 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 60 });
   const last = scenes["Part One"][59];
   await openTheWritingView(page);
   await flow(page)
@@ -207,9 +207,9 @@ test("landing where the author left off reaches a scene far down the book", asyn
 test("a scene coming near is named in the margin before its text arrives", async ({
   page,
 }) => {
-  // given: a long book with its last scene written and its opening known
+  // given: a long work with its last scene written and its opening known
   await aNewProject(page, "FarNamed");
-  const scenes = await aBookWithScenes(page, { "Part One": 60 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 60 });
   const [first] = scenes["Part One"];
   const last = scenes["Part One"][59];
   await openTheWritingView(page);
@@ -270,9 +270,9 @@ test("another author's cursor shows in the scene they are writing in", async ({
   page,
   context,
 }) => {
-  // given: a book of two scenes open in two windows
+  // given: a work of two scenes open in two windows
   await aNewProject(page, "TwoAuthors");
-  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 2 });
   const [first, second] = scenes["Part One"];
   await openTheWritingView(page);
   const other = await context.newPage();
@@ -311,9 +311,9 @@ test("another author's cursor takes no style but a colour, whatever the other wi
   page,
   context,
 }) => {
-  // given: a book of one scene open in two windows
+  // given: a work of one scene open in two windows
   await aNewProject(page, "Strangely");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const [only] = scenes["Part One"];
   await openTheWritingView(page);
   const other = await context.newPage();
@@ -366,7 +366,7 @@ test("a dropped connection comes back, and what was written meanwhile is saved",
   });
   // and: a scene written and saved
   await aNewProject(page, "Dropped");
-  const scenes = await aBookWithScenes(page, { "Part One": 1 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 1 });
   const [only] = scenes["Part One"];
   await openTheWritingView(page);
   await scene(page, only).click();
@@ -406,8 +406,8 @@ test("a scene scrolled far away is let go, its height kept, and back again as it
       }
     }),
   );
-  // and: a long book written at its start
-  const { first, second } = await aLongBookWrittenAtItsStart(page, "LetGo");
+  // and: a long work written at its start
+  const { first, second } = await aLongWorkWrittenAtItsStart(page, "LetGo");
   await expect(saveState(page)).toHaveText("All saved");
   const height = (await flow(page)
     .locator(`[data-place-of="${first}"]`)
@@ -441,8 +441,8 @@ test("a scene scrolled far away is let go, its height kept, and back again as it
 test("the scene the cursor is in stays however far the window scrolls", async ({
   page,
 }) => {
-  // given: a long book with the cursor in its first scene
-  const { first } = await aLongBookWrittenAtItsStart(page, "KeptByTheCursor");
+  // given: a long work with the cursor in its first scene
+  const { first } = await aLongWorkWrittenAtItsStart(page, "KeptByTheCursor");
 
   // when: the window is scrolled to the end
   await toTheEnd(page);
@@ -457,8 +457,8 @@ test("the scene the cursor is in stays however far the window scrolls", async ({
 test("a scene still saving stays until it is saved", async ({ page }) => {
   // given: what is written held back from the server
   const sync = await holdingWhatIsWritten(page);
-  // and: a long book written at its start
-  const { first } = await aLongBookWrittenAtItsStart(page, "KeptUntilSaved");
+  // and: a long work written at its start
+  const { first } = await aLongWorkWrittenAtItsStart(page, "KeptUntilSaved");
   await expect(saveState(page)).toHaveText("All saved");
   // and: more written that is still saving
   sync.hold();
@@ -489,9 +489,9 @@ test("a scene still saving stays until it is saved", async ({ page }) => {
 test("the arrow keys carry the cursor into a scene let go while the window was elsewhere", async ({
   page,
 }) => {
-  // given: a long book with its first two scenes written
+  // given: a long work with its first two scenes written
   await aNewProject(page, "WalkingIntoTheFar");
-  const scenes = await aBookWithScenes(page, { "Part One": 60 });
+  const scenes = await aWorkWithScenes(page, { "Part One": 60 });
   const [first, second, third] = scenes["Part One"];
   await openTheWritingView(page);
   await scene(page, second).click();
@@ -534,7 +534,7 @@ test("the arrow keys carry the cursor into a scene let go while the window was e
 test("two tabs writing in one scene converge", async ({ page, context }) => {
   // given: a scene open in two tabs
   await aNewProject(page, "Converge");
-  const [only] = (await aBookWithScenes(page, { "Part One": 1 }))["Part One"];
+  const [only] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await openTheWritingView(page);
   const second = await context.newPage();
   await second.goto(page.url());
@@ -574,8 +574,8 @@ test("leaving the writing view closes its connection", async ({ page }) => {
       sockets.push(socket);
     }
   });
-  // and: a book open in the writing view
-  await aBookWithScenes(page, { "Part One": 1 });
+  // and: a work open in the writing view
+  await aWorkWithScenes(page, { "Part One": 1 });
   await openTheWritingView(page);
   await expect(flow(page).locator(".scene .ProseMirror")).toHaveCount(1);
   expect(sockets).toHaveLength(1);

@@ -61,9 +61,9 @@ impl Spot {
 }
 
 impl working_copy::Intent<Outline> for Intent {
-    fn lay_over(&self, book: &mut Outline) {
+    fn lay_over(&self, work: &mut Outline) {
         if let Self::Retitle { section, title } = self {
-            _ = book.sections.retitle(section, title.clone());
+            _ = work.sections.retitle(section, title.clone());
         }
     }
 
@@ -199,7 +199,7 @@ mod tests {
         SectionId::from(id.to_owned())
     }
 
-    fn a_book() -> Outline {
+    fn a_work() -> Outline {
         Outline {
             id: OutlineId::from("outline_1".to_owned()),
             version: 4,
@@ -221,40 +221,40 @@ mod tests {
 
     #[test]
     fn a_retitle_shows_its_title_at_once() {
-        // given: a book
-        let mut book = a_book();
+        // given: a work
+        let mut work = a_work();
 
         // when: a retitle of its section is laid over it
-        retitled("one", "The Beginning").lay_over(&mut book);
+        retitled("one", "The Beginning").lay_over(&mut work);
 
         // then: the section shows the new title
         assert_eq!(
-            book.sections.title_of(&section("one")).map(String::as_str),
+            work.sections.title_of(&section("one")).map(String::as_str),
             Some("The Beginning")
         );
     }
 
     #[test]
     fn a_change_to_the_shape_shows_once_it_is_answered() {
-        // given: a book
-        let mut book = a_book();
+        // given: a work
+        let mut work = a_work();
 
         // when: nesting, removing and detaching are laid over it
         Intent::Nest {
             section: section("one"),
         }
-        .lay_over(&mut book);
+        .lay_over(&mut work);
         Intent::Remove {
             section: section("one"),
         }
-        .lay_over(&mut book);
+        .lay_over(&mut work);
         Intent::Detach {
             attachment: Attachment::Scene(SceneId::from("scene_1".to_owned())),
         }
-        .lay_over(&mut book);
+        .lay_over(&mut work);
 
-        // then: the book shows as it was confirmed
-        assert_eq!(book, a_book());
+        // then: the work shows as it was confirmed
+        assert_eq!(work, a_work());
     }
 
     #[test]
@@ -305,26 +305,26 @@ mod tests {
 
     #[test]
     fn an_attachment_put_last_goes_behind_the_last_of_its_section() {
-        // given: a book whose section holds two scenes
-        let mut book = a_book();
+        // given: a work whose section holds two scenes
+        let mut work = a_work();
         let (first, last) = (
             Attachment::Scene(SceneId::from("scene_1".to_owned())),
             Attachment::Scene(SceneId::from("scene_2".to_owned())),
         );
-        book.sections
+        work.sections
             .attach(last.clone(), &section("one"), None)
             .expect("the section is there");
-        book.sections
+        work.sections
             .attach(first.clone(), &section("one"), None)
             .expect("the section is there");
 
         // expect: put last, it goes behind the last scene
-        assert_eq!(behind_in(&book, &section("one"), &Spot::Last), Some(last));
+        assert_eq!(behind_in(&work, &section("one"), &Spot::Last), Some(last));
         // and: put first, behind nothing
-        assert_eq!(behind_in(&book, &section("one"), &Spot::First), None);
+        assert_eq!(behind_in(&work, &section("one"), &Spot::First), None);
         // and: put after one, behind that one
         assert_eq!(
-            behind_in(&book, &section("one"), &Spot::After(first.clone())),
+            behind_in(&work, &section("one"), &Spot::After(first.clone())),
             Some(first)
         );
     }
@@ -332,6 +332,6 @@ mod tests {
     #[test]
     fn an_attachment_put_last_in_a_section_not_held_goes_behind_nothing() {
         // expect:
-        assert_eq!(behind_in(&a_book(), &section("gone"), &Spot::Last), None);
+        assert_eq!(behind_in(&a_work(), &section("gone"), &Spot::Last), None);
     }
 }
