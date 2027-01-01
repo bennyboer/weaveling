@@ -5,7 +5,7 @@ use crate::catalog::CataloguedFeedback;
 use crate::error::FeedbackError;
 use crate::feedback::limit;
 use crate::link::{SceneLink, SectionLink};
-use crate::piece::FeedbackKind;
+use crate::piece::Visibility;
 
 /// Which feedback is asked for: in a project, on some subjects, at some places in them, given by some.
 /// Each narrows what the others leave; what is not named does not narrow, so nothing named would be everything.
@@ -17,7 +17,7 @@ pub struct Asked {
     pub given_by: Option<Vec<Agent>>,
     /// Where only some givers are asked for, pieces of these kinds are held too, whoever left them,
     /// as a guest reads the authors' remarks beside their own feedback.
-    pub kinds_from_anyone: Vec<FeedbackKind>,
+    pub visibilities_from_anyone: Vec<Visibility>,
 }
 
 /// Places inside subjects, as each kind of subject has them: in a reading copy's text,
@@ -79,7 +79,8 @@ impl Asked {
                 .as_ref()
                 .is_none_or(|places| places.hold(&piece.about))
             && self.given_by.as_ref().is_none_or(|givers| {
-                givers.contains(&piece.written_by) || self.kinds_from_anyone.contains(&piece.kind)
+                givers.contains(&piece.written_by)
+                    || self.visibilities_from_anyone.contains(&piece.visibility)
             })
     }
 }

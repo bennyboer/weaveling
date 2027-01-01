@@ -21,7 +21,7 @@ impl CataloguedFeedback {
             id,
             project: piece.project().clone(),
             about: piece.about()?.clone(),
-            kind: piece.kind(),
+            visibility: piece.visibility(),
             comment: piece.comment().cloned(),
             written_by: piece.written_by().clone(),
             written_at: piece.written_at(),

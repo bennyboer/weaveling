@@ -3,14 +3,14 @@ use std::str::FromStr;
 
 use eventsourcing::{AccountId, Agent, GuestId};
 use feedback_contract::{
-    AboutDTO, AskedDTO, CommentBlockDTO, CommentRunDTO, FeedbackCountDTO, FeedbackDTO,
-    FeedbackKindDTO, GiverDTO, ListedGiverDTO, MentionableDTO, MentionedDTO, PendingDTO, PlaceDTO,
-    ReadingCopyPlaceDTO, SubjectDTO, refused,
+    AboutDTO, AskedDTO, CommentBlockDTO, CommentRunDTO, FeedbackCountDTO, FeedbackDTO, GiverDTO,
+    ListedGiverDTO, MentionableDTO, MentionedDTO, PendingDTO, PlaceDTO, ReadingCopyPlaceDTO,
+    SubjectDTO, VisibilityDTO, refused,
 };
 use feedback_core::{
-    About, Asked, BlockPath, Comment, CommentBlock, CommentRun, Counted, FeedbackId, FeedbackKind,
-    Giver, ListedFeedback, Mentionable, Mentioned, MentionedAs, Pending, Places, ReadingCopyLink,
-    ReadingCopyPlace, SceneLink, SectionLink, Subject,
+    About, Asked, BlockPath, Comment, CommentBlock, CommentRun, Counted, FeedbackId, Giver,
+    ListedFeedback, Mentionable, Mentioned, MentionedAs, Pending, Places, ReadingCopyLink,
+    ReadingCopyPlace, SceneLink, SectionLink, Subject, Visibility,
 };
 use serving::Problem;
 
@@ -48,9 +48,9 @@ pub fn to_dto(feedback: &ListedFeedback, asking: &Agent) -> FeedbackDTO {
     FeedbackDTO {
         id: feedback.id.to_string(),
         about: to_about_dto(&feedback.about),
-        kind: match feedback.kind {
-            FeedbackKind::Comment => FeedbackKindDTO::Comment,
-            FeedbackKind::Remark => FeedbackKindDTO::Remark,
+        visibility: match feedback.visibility {
+            Visibility::Members => VisibilityDTO::Members,
+            Visibility::Readers => VisibilityDTO::Readers,
         },
         comment: feedback
             .comment
@@ -71,10 +71,10 @@ pub fn to_dto(feedback: &ListedFeedback, asking: &Agent) -> FeedbackDTO {
 }
 
 /// What a piece is to be, as asked for.
-pub fn kind_of(kind: FeedbackKindDTO) -> FeedbackKind {
-    match kind {
-        FeedbackKindDTO::Comment => FeedbackKind::Comment,
-        FeedbackKindDTO::Remark => FeedbackKind::Remark,
+pub fn visibility_of(visibility: VisibilityDTO) -> Visibility {
+    match visibility {
+        VisibilityDTO::Members => Visibility::Members,
+        VisibilityDTO::Readers => Visibility::Readers,
     }
 }
 
@@ -307,7 +307,7 @@ pub fn asked_of(asked: AskedDTO) -> Result<Asked, Problem> {
         places: (!asked.places.is_empty()).then_some(Places::Text { scenes, sections }),
         given_by: (!asked.given_by.is_empty())
             .then(|| asked.given_by.into_iter().map(agent_of).collect()),
-        kinds_from_anyone: Vec::new(),
+        visibilities_from_anyone: Vec::new(),
     })
 }
 

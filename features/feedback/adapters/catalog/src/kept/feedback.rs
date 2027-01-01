@@ -1,10 +1,10 @@
-//! What a piece is about, what it says and what kind it is, as the feedback table keeps them, in their own form.
+//! What a piece is about, what it says and who sees it, as the feedback table keeps them, in their own form.
 
 use std::str::FromStr;
 
 use eventsourcing::{AccountId, GuestId};
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
-use feedback_core::FeedbackKind;
+use feedback_core::Visibility;
 use feedback_core::{
     About, BlockPath, CatalogError, Comment, CommentBlock, CommentRun, FeedbackId, Mentioned,
     ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink,
@@ -269,29 +269,29 @@ pub(crate) fn to_place_columns(about: &About) -> (Option<String>, Option<String>
 }
 
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
-/// What a piece is, as its row keeps it.
-pub(crate) fn to_kind_column(kind: FeedbackKind) -> &'static str {
-    match kind {
-        FeedbackKind::Comment => COMMENT,
-        FeedbackKind::Remark => "remark",
+/// Who sees a piece, as its row keeps it.
+pub(crate) fn to_visibility_column(visibility: Visibility) -> &'static str {
+    match visibility {
+        Visibility::Members => MEMBERS,
+        Visibility::Readers => "readers",
     }
 }
 
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
-/// What a piece is, read back from its row.
-pub(crate) fn to_kind(text: &str) -> Result<FeedbackKind, CatalogError> {
+/// Who sees a piece, read back from its row.
+pub(crate) fn to_visibility(text: &str) -> Result<Visibility, CatalogError> {
     match text {
-        COMMENT => Ok(FeedbackKind::Comment),
-        "remark" => Ok(FeedbackKind::Remark),
+        MEMBERS => Ok(Visibility::Members),
+        "readers" => Ok(Visibility::Readers),
         _ => Err(CatalogError::Backend(
-            format!("a piece of an unknown kind: {text}").into(),
+            format!("a piece seen by nobody known: {text}").into(),
         )),
     }
 }
 
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
-/// How a comment's row names its kind, which is all that is ever pending.
-pub(crate) const COMMENT: &str = "comment";
+/// How a row names a comment seen by the members, which is all that is ever pending.
+pub(crate) const MEMBERS: &str = "members";
 
 #[cfg(all(test, any(feature = "postgres", feature = "sqlite")))]
 mod tests {

@@ -11,7 +11,7 @@ use crate::error::FeedbackError;
 use crate::feedback::{FeedbackCore, ListedFeedback};
 use crate::id::FeedbackId;
 use crate::link::ReadingCopyLink;
-use crate::piece::{FeedbackCommand, FeedbackKind};
+use crate::piece::{FeedbackCommand, Visibility};
 
 /// How long a draft waits on a reading copy not heard of yet before it is dropped.
 pub(crate) const PENDING_AT_MOST: Duration = Duration::hours(1);
@@ -26,7 +26,7 @@ impl FeedbackCore {
     pub(crate) async fn draft_pending(
         &self,
         about: About,
-        kind: FeedbackKind,
+        visibility: Visibility,
         comment: Comment,
         agent: &Agent,
     ) -> Result<ListedFeedback, FeedbackError> {
@@ -35,7 +35,7 @@ impl FeedbackCore {
         let draft = PendingDraft {
             id: FeedbackId::generate(self.clock.now()),
             about,
-            kind,
+            visibility,
             comment,
             written_by: agent.clone(),
             written_at: self.clock.now(),
@@ -169,7 +169,7 @@ impl FeedbackCore {
         let drafting = FeedbackCommand::Draft {
             project: known.project.clone(),
             about: draft.about.clone(),
-            kind: draft.kind,
+            visibility: draft.visibility,
             comment: draft.comment.clone(),
         };
         self.service
@@ -200,7 +200,7 @@ impl FeedbackCore {
                 .await?;
             crate::feedback::COMMENTS_PER_READING_COPY.assert_room_for(1, counted.submitted)?;
             crate::feedback::DRAFTS_PER_READING_COPY.assert_room_for(1, counted.your_drafts)?;
-            if draft.kind == FeedbackKind::Remark {
+            if draft.visibility == Visibility::Readers {
                 self.assert_may_remark_in(writer, &known.project).await?;
             }
             let mentioned: Vec<Mentioned> = draft.comment.mentioned();

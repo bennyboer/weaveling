@@ -5,7 +5,7 @@ use crate::feedback::column::FeedbackColumn;
 use crate::feedback::column::note;
 use crate::feedback::composer;
 use crate::feedback::composer::Composing;
-use crate::feedback::model::{About, CommentBlock, FeedbackKind};
+use crate::feedback::model::{About, CommentBlock, Visibility};
 use crate::feedback::service;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
@@ -27,12 +27,16 @@ pub(super) fn on_the_whole(column: FeedbackColumn) -> impl IntoView {
 pub(super) fn a_new_draft(about: About, column: FeedbackColumn) -> impl IntoView {
     let shown_about = note::about_shown(&about, column);
     let about = StoredValue::new(about);
-    let kind = RwSignal::new(FeedbackKind::Comment);
+    let visibility = RwSignal::new(Visibility::Members);
     let drafting = Action::new_local(move |comment: &Vec<CommentBlock>| {
-        let (about, comment, kind) = (about.get_value(), comment.clone(), kind.get_untracked());
+        let (about, comment, visibility) = (
+            about.get_value(),
+            comment.clone(),
+            visibility.get_untracked(),
+        );
 
         async move {
-            match service::draft(&about, kind, &comment).await {
+            match service::draft(&about, visibility, &comment).await {
                 Ok(drafted) => column.drafted(drafted),
                 Err(failure) => column.refused(failure),
             }
@@ -41,7 +45,7 @@ pub(super) fn a_new_draft(about: About, column: FeedbackColumn) -> impl IntoView
 
     html::section()
         .class("note draft writing")
-        .class(("remark", move || kind.get() == FeedbackKind::Remark))
+        .class(("remark", move || visibility.get() == Visibility::Readers))
         .attr("aria-label", speech::said("feedback-new-draft"))
         .child((
             shown_about,
@@ -49,7 +53,7 @@ pub(super) fn a_new_draft(about: About, column: FeedbackColumn) -> impl IntoView
                 column
                     .remarking
                     .get()
-                    .then(|| crate::feedback::seen_by::chosen(kind))
+                    .then(|| crate::feedback::seen_by::chosen(visibility))
             },
             composer::composer(Composing {
                 held: Vec::new(),

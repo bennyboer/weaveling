@@ -29,13 +29,13 @@ const ERASED: EventName = EventName::of("ERASED");
 const MENTIONED: EventName = EventName::of("MENTIONED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
-/// What a piece of feedback is: a comment, which the project sees, or a remark the authors leave on a reading copy
-/// for every reader of it, guests too. Who sees a piece follows from its kind; a reply is always a comment.
+/// Who sees a piece of feedback: the members of the project, or every reader of the reading copy it is on, guests too,
+/// which only the authors write for. A reply is always kept as seen by the members.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum FeedbackKind {
+pub enum Visibility {
     #[default]
-    Comment,
-    Remark,
+    Members,
+    Readers,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,7 +43,7 @@ pub enum FeedbackCommand {
     Draft {
         project: ProjectLink,
         about: About,
-        kind: FeedbackKind,
+        visibility: Visibility,
         comment: Comment,
     },
     /// Replies on a piece given, sent at once: the reply is drafted and submitted together.
@@ -181,7 +181,7 @@ pub enum FeedbackEvent {
     Drafted {
         project: ProjectLink,
         about: About,
-        kind: FeedbackKind,
+        visibility: Visibility,
         comment: Comment,
     },
     Reworded(Comment),
@@ -208,7 +208,7 @@ pub enum FeedbackEvent {
     Snapshotted {
         project: ProjectLink,
         about: Option<About>,
-        kind: FeedbackKind,
+        visibility: Visibility,
         comment: Option<Comment>,
         written_by: Agent,
         written_at: OffsetDateTime,
@@ -241,7 +241,7 @@ pub enum FeedbackEvent {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Feedback {
     project: ProjectLink,
-    kind: FeedbackKind,
+    visibility: Visibility,
     words: Option<Words>,
     written_by: Agent,
     written_at: OffsetDateTime,
@@ -297,8 +297,8 @@ impl Feedback {
         &self.project
     }
 
-    pub fn kind(&self) -> FeedbackKind {
-        self.kind
+    pub fn visibility(&self) -> Visibility {
+        self.visibility
     }
 
     /// What it is about; none once it is deleted.
@@ -456,7 +456,7 @@ impl Aggregate for Feedback {
             FeedbackCommand::Draft {
                 project,
                 about,
-                kind,
+                visibility,
                 comment,
             } => {
                 if about.replying_to().is_some() {
@@ -469,7 +469,7 @@ impl Aggregate for Feedback {
                 Ok(vec![FeedbackEvent::Drafted {
                     project,
                     about,
-                    kind,
+                    visibility,
                     comment,
                 }])
             }
@@ -489,7 +489,7 @@ impl Aggregate for Feedback {
                     FeedbackEvent::Drafted {
                         project,
                         about: About::Feedback { feedback: to },
-                        kind: FeedbackKind::Comment,
+                        visibility: Visibility::Members,
                         comment,
                     },
                     FeedbackEvent::Submitted {
@@ -509,11 +509,11 @@ impl Aggregate for Feedback {
             FeedbackEvent::Drafted {
                 project,
                 about,
-                kind,
+                visibility,
                 comment,
             } => Some(Self {
                 project: project.clone(),
-                kind: *kind,
+                visibility: *visibility,
                 words: Some(Words {
                     about: about.clone(),
                     comment: Some(comment.clone()),
@@ -529,7 +529,7 @@ impl Aggregate for Feedback {
             FeedbackEvent::Snapshotted {
                 project,
                 about,
-                kind,
+                visibility,
                 comment,
                 written_by,
                 written_at,
@@ -540,7 +540,7 @@ impl Aggregate for Feedback {
                 erased,
             } => Some(Self {
                 project: project.clone(),
-                kind: *kind,
+                visibility: *visibility,
                 words: Words::of(about.as_ref(), comment.as_ref()),
                 written_by: written_by.clone(),
                 written_at: *written_at,
@@ -681,7 +681,7 @@ impl Aggregate for Feedback {
             FeedbackEvent::Snapshotted {
                 project,
                 about,
-                kind,
+                visibility,
                 comment,
                 written_by,
                 written_at,
@@ -692,7 +692,7 @@ impl Aggregate for Feedback {
                 erased,
             } => {
                 self.project = project.clone();
-                self.kind = *kind;
+                self.visibility = *visibility;
                 self.words = Words::of(about.as_ref(), comment.as_ref());
                 self.written_by = written_by.clone();
                 self.written_at = *written_at;
@@ -713,7 +713,7 @@ impl Aggregate for Feedback {
         FeedbackEvent::Snapshotted {
             project: self.project.clone(),
             about: self.about().cloned(),
-            kind: self.kind,
+            visibility: self.visibility,
             comment: self.comment().cloned(),
             written_by: self.written_by.clone(),
             written_at: self.written_at,

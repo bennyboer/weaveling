@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use leptos::IntoView;
 use leptos::prelude::*;
 
-use crate::feedback::model::{Feedback, FeedbackId, FeedbackKind};
+use crate::feedback::model::{Feedback, FeedbackId, Visibility};
 use crate::feedback::thread::held::Thread;
 use crate::feedback::thread::shown::ShownThread;
 use crate::speech;
@@ -76,7 +76,7 @@ impl ReadByGuests {
     /// The thread of a piece, as a member or, where so, a guest replies there.
     pub fn of(piece: &Feedback, replying_as_a_guest: bool) -> Self {
         Self {
-            on_a_remark: piece.kind == FeedbackKind::Remark,
+            on_a_remark: piece.visibility == Visibility::Readers,
             guest_who_gave_it: (piece.by_a_guest && !piece.by_you)
                 .then(|| piece.written_by.clone())
                 .flatten(),

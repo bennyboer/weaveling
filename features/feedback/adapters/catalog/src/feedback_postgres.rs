@@ -16,12 +16,12 @@ use transactions::postgres;
 
 use crate::kept;
 
-const COLUMNS: &str = "feedback, project, about, comment, written_by_kind, written_by_id, written_at, submitted_at, edited, done, kind";
+const COLUMNS: &str = "feedback, project, about, comment, written_by_kind, written_by_id, written_at, submitted_at, edited, done, visibility";
 
 const KEEP: &str = "
     INSERT INTO feedback (feedback, project, subject_kind, subject_id, place_kind, place_id, about,
                           comment, written_by_kind, written_by_id, written_at, submitted_at, edited,
-                          done, kind)
+                          done, visibility)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
     ON CONFLICT (feedback) DO UPDATE
     SET project = excluded.project, subject_kind = excluded.subject_kind,
@@ -29,7 +29,7 @@ const KEEP: &str = "
         place_id = excluded.place_id, about = excluded.about, comment = excluded.comment,
         written_by_kind = excluded.written_by_kind, written_by_id = excluded.written_by_id,
         written_at = excluded.written_at, submitted_at = excluded.submitted_at,
-        edited = excluded.edited, done = excluded.done, kind = excluded.kind
+        edited = excluded.edited, done = excluded.done, visibility = excluded.visibility
 ";
 
 /// Who wrote a piece as it was kept before, so the givers they were among are found again as it changes hands.
@@ -50,7 +50,7 @@ const ASKED: &str = "
          OR (place_kind, place_id) IN (SELECT * FROM UNNEST($5::TEXT[], $6::TEXT[])))
     AND ($7::TEXT[] IS NULL
          OR (written_by_kind, written_by_id) IN (SELECT * FROM UNNEST($7::TEXT[], $8::TEXT[]))
-         OR kind = ANY($9::TEXT[]))
+         OR visibility = ANY($9::TEXT[]))
 ";
 
 const GIVERS_IN: &str = "SELECT giver_kind, giver_id FROM givers WHERE project = $1 ORDER BY submitted_at, written_at, feedback";
@@ -113,7 +113,7 @@ const FORGET_OLD_WRITER_TOMBSTONES: &str = "
 const COUNTED_ON: &str = "
     SELECT subject_kind, subject_id,
            COUNT(*) FILTER (WHERE submitted_at IS NOT NULL) AS submitted,
-           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL AND NOT done AND kind = 'comment') AS not_done,
+           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL AND NOT done AND visibility = 'members') AS not_done,
            COUNT(*) FILTER (WHERE submitted_at IS NULL AND written_by_kind = $3 AND written_by_id = $4) AS your_drafts
     FROM feedback
     WHERE (subject_kind, subject_id) IN (SELECT * FROM UNNEST($1::TEXT[], $2::TEXT[]))
@@ -188,9 +188,9 @@ fn asking(sql: String, asked: &Asked) -> Query<'static, Postgres, PgArguments> {
         .bind(giver_ids)
         .bind(
             asked
-                .kinds_from_anyone
+                .visibilities_from_anyone
                 .iter()
-                .map(|kind| kept::feedback::to_kind_column(*kind))
+                .map(|visibility| kept::feedback::to_visibility_column(*visibility))
                 .collect::<Vec<&str>>(),
         )
 }
@@ -207,7 +207,7 @@ fn to_catalogued_feedback(row: &PgRow) -> Result<CataloguedFeedback, CatalogErro
     let id: String = row.try_get("feedback").map_err(CatalogError::backend)?;
     let project: String = row.try_get("project").map_err(CatalogError::backend)?;
     let about: String = row.try_get("about").map_err(CatalogError::backend)?;
-    let kind: String = row.try_get("kind").map_err(CatalogError::backend)?;
+    let visibility: String = row.try_get("visibility").map_err(CatalogError::backend)?;
     let comment: Option<String> = row.try_get("comment").map_err(CatalogError::backend)?;
     let written_at: i64 = row.try_get("written_at").map_err(CatalogError::backend)?;
     let submitted_at: Option<i64> = row.try_get("submitted_at").map_err(CatalogError::backend)?;
@@ -216,7 +216,7 @@ fn to_catalogued_feedback(row: &PgRow) -> Result<CataloguedFeedback, CatalogErro
         id: FeedbackId::from_str(&id).map_err(CatalogError::backend)?,
         project: ProjectLink::from(project),
         about: kept::feedback::to_about(&about)?,
-        kind: kept::feedback::to_kind(&kind)?,
+        visibility: kept::feedback::to_visibility(&visibility)?,
         comment: comment
             .as_deref()
             .map(kept::feedback::to_comment)
@@ -268,7 +268,7 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
             .bind(piece.submitted_at.map(clock::in_microseconds))
             .bind(piece.edited)
             .bind(piece.done)
-            .bind(kept::feedback::to_kind_column(piece.kind))
+            .bind(kept::feedback::to_visibility_column(piece.visibility))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -453,7 +453,7 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
     async fn pending(&self, asked: &Asked) -> Result<Pending, CatalogError> {
         let sql = format!(
             "SELECT place_kind, place_id FROM feedback
-             WHERE {ASKED} AND submitted_at IS NOT NULL AND NOT done AND kind = 'comment'"
+             WHERE {ASKED} AND submitted_at IS NOT NULL AND NOT done AND visibility = 'members'"
         );
         let rows = asking(sql, asked)
             .fetch_all(&self.pool)

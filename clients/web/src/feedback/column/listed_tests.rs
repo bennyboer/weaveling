@@ -1,18 +1,18 @@
 use time::OffsetDateTime;
 
 use crate::feedback::column::listed;
-use crate::feedback::model::{About, Feedback, FeedbackId, FeedbackKind, ReadingCopyPlace};
+use crate::feedback::model::{About, Feedback, FeedbackId, ReadingCopyPlace, Visibility};
 use crate::feedback::piece_shown::SeenBy;
 use crate::readings::reading_copies::ReadingCopyId;
 
-fn a_piece(id: &str, kind: FeedbackKind) -> Feedback {
+fn a_piece(id: &str, visibility: Visibility) -> Feedback {
     Feedback {
         id: FeedbackId::from(id.to_owned()),
         about: About::ReadingCopy {
             reading_copy: ReadingCopyId::from("copy".to_owned()),
             place: ReadingCopyPlace::Whole,
         },
-        kind,
+        visibility,
         comment: Vec::new(),
         draft: false,
         by_you: false,
@@ -32,7 +32,7 @@ fn a_draft(id: &str, by_you: bool) -> Feedback {
         draft: true,
         by_you,
         submitted_at: None,
-        ..a_piece(id, FeedbackKind::Comment)
+        ..a_piece(id, Visibility::Members)
     }
 }
 
@@ -46,7 +46,7 @@ fn only_your_drafts_are_listed_as_drafts() {
     let feedback = [
         a_draft("yours", true),
         a_draft("theirs", false),
-        a_piece("given", FeedbackKind::Comment),
+        a_piece("given", Visibility::Members),
     ];
 
     // expect: only yours is among the drafts
@@ -57,8 +57,8 @@ fn only_your_drafts_are_listed_as_drafts() {
 fn every_comment_given_is_listed_together_without_drafts() {
     // given: a comment for the members and one for the readers submitted, and a draft
     let feedback = [
-        a_piece("members", FeedbackKind::Comment),
-        a_piece("readers", FeedbackKind::Remark),
+        a_piece("members", Visibility::Members),
+        a_piece("readers", Visibility::Readers),
         a_draft("draft", true),
     ];
 
@@ -70,18 +70,18 @@ fn every_comment_given_is_listed_together_without_drafts() {
 fn comments_and_remarks_given_are_listed_apart_without_drafts() {
     // given: a comment and a remark submitted, and a draft
     let feedback = [
-        a_piece("comment", FeedbackKind::Comment),
-        a_piece("remark", FeedbackKind::Remark),
+        a_piece("comment", Visibility::Members),
+        a_piece("remark", Visibility::Readers),
         a_draft("draft", true),
     ];
 
     // expect: each kind lists only its own pieces given
     assert_eq!(
-        named(&listed::given_among(&feedback, FeedbackKind::Comment)),
+        named(&listed::given_among(&feedback, Visibility::Members)),
         ["comment"]
     );
     assert_eq!(
-        named(&listed::given_among(&feedback, FeedbackKind::Remark)),
+        named(&listed::given_among(&feedback, Visibility::Readers)),
         ["remark"]
     );
 }
@@ -92,9 +92,9 @@ fn pieces_done_and_not_done_are_told_apart() {
     let pieces = [
         Feedback {
             done: true,
-            ..a_piece("done", FeedbackKind::Comment)
+            ..a_piece("done", Visibility::Members)
         },
-        a_piece("open", FeedbackKind::Comment),
+        a_piece("open", Visibility::Members),
     ];
 
     // expect: each side finds only its own
@@ -108,11 +108,11 @@ fn a_guest_never_finds_a_comment_for_the_readers_done() {
     let pieces = [
         Feedback {
             done: true,
-            ..a_piece("readers", FeedbackKind::Remark)
+            ..a_piece("readers", Visibility::Readers)
         },
         Feedback {
             done: true,
-            ..a_piece("members", FeedbackKind::Comment)
+            ..a_piece("members", Visibility::Members)
         },
     ];
 
@@ -133,12 +133,12 @@ fn a_guest_never_finds_a_comment_for_the_readers_done() {
 fn comments_are_narrowed_to_those_seen_by_whoever_is_chosen() {
     // given: a comment for the readers, one for the members, and a guest's own
     let pieces = [
-        a_piece("readers", FeedbackKind::Remark),
-        a_piece("members", FeedbackKind::Comment),
+        a_piece("readers", Visibility::Readers),
+        a_piece("members", Visibility::Members),
         Feedback {
             by_a_guest: true,
             by_you: true,
-            ..a_piece("own", FeedbackKind::Comment)
+            ..a_piece("own", Visibility::Members)
         },
     ];
 
@@ -180,16 +180,16 @@ fn who_sees_a_comment_is_read_back_from_what_it_is_called() {
 #[test]
 fn a_comment_names_who_sees_it() {
     // given: a comment for the readers, one for the members, and a guest's own
-    let readers = a_piece("readers", FeedbackKind::Remark);
-    let members = a_piece("members", FeedbackKind::Comment);
+    let readers = a_piece("readers", Visibility::Readers);
+    let members = a_piece("members", Visibility::Members);
     let a_guests_own = Feedback {
         by_a_guest: true,
         by_you: true,
-        ..a_piece("own", FeedbackKind::Comment)
+        ..a_piece("own", Visibility::Members)
     };
     let another_guests = Feedback {
         by_a_guest: true,
-        ..a_piece("theirs", FeedbackKind::Comment)
+        ..a_piece("theirs", Visibility::Members)
     };
 
     // expect: each names who sees it
@@ -204,8 +204,8 @@ fn a_comment_names_who_sees_it() {
 fn a_piece_from_the_server_takes_the_place_of_the_one_held_and_a_stranger_is_left_out() {
     // given: two pieces held
     let mut feedback = vec![
-        a_piece("first", FeedbackKind::Comment),
-        a_piece("second", FeedbackKind::Comment),
+        a_piece("first", Visibility::Members),
+        a_piece("second", Visibility::Members),
     ];
 
     // when: the second comes back marked done, and one never held comes along
@@ -213,10 +213,10 @@ fn a_piece_from_the_server_takes_the_place_of_the_one_held_and_a_stranger_is_lef
         &mut feedback,
         Feedback {
             done: true,
-            ..a_piece("second", FeedbackKind::Comment)
+            ..a_piece("second", Visibility::Members)
         },
     );
-    listed::replaced_in(&mut feedback, a_piece("stranger", FeedbackKind::Comment));
+    listed::replaced_in(&mut feedback, a_piece("stranger", Visibility::Members));
 
     // then: the second is replaced where it stood, and nothing else changed
     assert_eq!(named(&feedback), ["first", "second"]);
@@ -227,9 +227,9 @@ fn a_piece_from_the_server_takes_the_place_of_the_one_held_and_a_stranger_is_lef
 fn readers_are_told_each_once_in_the_order_they_first_gave_any() {
     // given: pieces by two readers, mixed
     let pieces = [
-        a_piece("ada-1", FeedbackKind::Comment),
-        a_piece("bo-1", FeedbackKind::Comment),
-        a_piece("ada-2", FeedbackKind::Comment),
+        a_piece("ada-1", Visibility::Members),
+        a_piece("bo-1", Visibility::Members),
+        a_piece("ada-2", Visibility::Members),
     ];
     let writer = |piece: &Feedback| piece.id.to_string()[..2].to_owned();
 

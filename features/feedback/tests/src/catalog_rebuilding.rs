@@ -1,8 +1,8 @@
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, Version};
 use feedback_core::{
     About, CataloguedFeedback, Comment, CommentBlock, CommentRun, FeedbackCatalog, FeedbackEvent,
-    FeedbackId, FeedbackKind, KIND, ProjectLink, ReadingCopyLink, ReadingCopyPlace, SceneLink,
-    Subject,
+    FeedbackId, KIND, ProjectLink, ReadingCopyLink, ReadingCopyPlace, SceneLink, Subject,
+    Visibility,
 };
 use feedback_messaging::{
     CatalogueFeedbackListener, CatalogueWatchesListener, FEEDBACK_CATALOG, FEEDBACK_CATALOG_SHAPE,
@@ -68,7 +68,7 @@ fn a_stray_piece() -> CataloguedFeedback {
             reading_copy: ReadingCopyLink::from(READING_COPY),
             place: ReadingCopyPlace::Scene(SceneLink::from("scene_harbour")),
         },
-        kind: FeedbackKind::Comment,
+        visibility: Visibility::Members,
         comment: Some(
             Comment::new(vec![CommentBlock::Paragraph(vec![CommentRun::Text {
                 text: "A stray.".to_owned(),

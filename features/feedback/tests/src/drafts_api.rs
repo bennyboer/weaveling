@@ -153,7 +153,7 @@ async fn a_blank_draft_an_unsafe_link_or_a_passage_holding_nothing_or_too_much_i
     let blank = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: support::in_the_copy(ReadingCopyPlaceDTO::Whole),
             comment: support::saying("  "),
         })
@@ -164,7 +164,7 @@ async fn a_blank_draft_an_unsafe_link_or_a_passage_holding_nothing_or_too_much_i
     let scripted = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: support::in_the_copy(ReadingCopyPlaceDTO::Whole),
             comment: vec![CommentBlockDTO::Paragraph {
                 runs: vec![CommentRunDTO::Text {
@@ -182,7 +182,7 @@ async fn a_blank_draft_an_unsafe_link_or_a_passage_holding_nothing_or_too_much_i
     let empty = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: support::in_the_copy(ReadingCopyPlaceDTO::Passage {
                 scene: "scene_harbour".to_owned(),
                 block_path: vec![0],
@@ -199,7 +199,7 @@ async fn a_blank_draft_an_unsafe_link_or_a_passage_holding_nothing_or_too_much_i
     let long = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: support::in_the_copy(ReadingCopyPlaceDTO::Passage {
                 scene: "scene_harbour".to_owned(),
                 block_path: vec![0],
@@ -216,7 +216,7 @@ async fn a_blank_draft_an_unsafe_link_or_a_passage_holding_nothing_or_too_much_i
     let deep = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: support::in_the_copy(ReadingCopyPlaceDTO::Passage {
                 scene: "scene_harbour".to_owned(),
                 block_path: vec![0; 65],
@@ -268,7 +268,7 @@ async fn a_draft_refused_for_another_reason_uses_up_none_of_the_feedback_of_the_
         .post("/feedback")
         .json(&DraftFeedbackRequest {
             about: support::a_passage(),
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             comment: vec![feedback_contract::CommentBlockDTO::Paragraph {
                 runs: vec![feedback_contract::CommentRunDTO::Mention {
                     who: feedback_contract::MentionedDTO::Guest {
@@ -307,7 +307,7 @@ async fn whoever_gave_their_feedback_of_the_hour_is_told_to_wait_and_others_are_
         .post("/feedback")
         .json(&DraftFeedbackRequest {
             about: support::a_passage(),
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             comment: support::saying("Once more."),
         })
         .await;

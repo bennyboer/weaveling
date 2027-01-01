@@ -11,7 +11,7 @@ use crate::feedback::Counted;
 use crate::feedback::{FeedbackCore, ListedFeedback, limit};
 use crate::id::FeedbackId;
 use crate::link::ReadingCopyLink;
-use crate::piece::{Deleter, FeedbackCommand, FeedbackKind};
+use crate::piece::{Deleter, FeedbackCommand, Visibility};
 
 /// How many drafts and replies one account or guest may begin in each stretch of time, unless
 /// the operator says otherwise, so that someone let in cannot flood a project with feedback.
@@ -216,7 +216,7 @@ impl FeedbackCore {
     pub async fn draft(
         &self,
         about: About,
-        kind: FeedbackKind,
+        visibility: Visibility,
         comment: Vec<CommentBlock>,
         agent: &Agent,
     ) -> Result<ListedFeedback, FeedbackError> {
@@ -225,7 +225,9 @@ impl FeedbackCore {
         self.assert_may_give_more(agent).await?;
         let reading_copy = feedback::drafted_on(&about)?;
         if self.is_not_heard_of_yet(&reading_copy).await? {
-            let pending = self.draft_pending(about, kind, comment, agent).await?;
+            let pending = self
+                .draft_pending(about, visibility, comment, agent)
+                .await?;
             self.count_given(agent).await?;
 
             return Ok(pending);
@@ -238,7 +240,7 @@ impl FeedbackCore {
             .await?;
         COMMENTS_PER_READING_COPY.assert_room_for(1, counted.submitted)?;
         DRAFTS_PER_READING_COPY.assert_room_for(1, counted.your_drafts)?;
-        if kind == FeedbackKind::Remark {
+        if visibility == Visibility::Readers {
             self.assert_may_remark_in(agent, &project).await?;
         }
         self.assert_mentioning_only_the_mentionable(
@@ -254,7 +256,7 @@ impl FeedbackCore {
                 FeedbackCommand::Draft {
                     project,
                     about,
-                    kind,
+                    visibility,
                     comment,
                 },
                 agent,

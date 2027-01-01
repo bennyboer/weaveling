@@ -1,8 +1,8 @@
 use eventsourcing::{AccountId, Agent, GuestId};
 use feedback_core::{
     About, Asked, CatalogError, CataloguedFeedback, Comment, CommentBlock, CommentRun, Counted,
-    FeedbackCatalog, FeedbackId, FeedbackKind, Order, Page, Places, ProjectLink, ReadingCopyLink,
-    ReadingCopyPlace, SceneLink, SectionLink, Status, Subject, WithTheirComments,
+    FeedbackCatalog, FeedbackId, Order, Page, Places, ProjectLink, ReadingCopyLink,
+    ReadingCopyPlace, SceneLink, SectionLink, Status, Subject, Visibility, WithTheirComments,
 };
 use time::OffsetDateTime;
 use transactions::Tried;
@@ -105,7 +105,7 @@ fn a_draft(about: About, written_at: i64) -> CataloguedFeedback {
         id: FeedbackId::generate(at(written_at)),
         project: ProjectLink::from("project_loom"),
         about,
-        kind: FeedbackKind::Comment,
+        visibility: Visibility::Members,
         comment: Some(saying("Slow.")),
         written_by: ada(),
         written_at: at(written_at),
@@ -116,7 +116,7 @@ fn a_draft(about: About, written_at: i64) -> CataloguedFeedback {
 }
 
 fn a_remark(mut piece: CataloguedFeedback) -> CataloguedFeedback {
-    piece.kind = FeedbackKind::Remark;
+    piece.visibility = Visibility::Readers;
     piece
 }
 
@@ -621,16 +621,16 @@ pub async fn where_some_givers_are_asked_for_the_kinds_asked_for_are_held_too_wh
         bea(),
     );
     kept(catalog, &[&remark, &adas, &beas]).await;
-    let asked = |kinds_from_anyone: Vec<FeedbackKind>| Asked {
+    let asked = |visibilities_from_anyone: Vec<Visibility>| Asked {
         given_by: Some(vec![bea()]),
-        kinds_from_anyone,
+        visibilities_from_anyone,
         ..in_the_loom()
     };
 
     // when: bea's feedback is asked for, with the remarks and without
     let with_remarks = catalog
         .uncommitted()
-        .submitted(&asked(vec![FeedbackKind::Remark]), None, &Page::default())
+        .submitted(&asked(vec![Visibility::Readers]), None, &Page::default())
         .await
         .expect("asking should succeed");
     let without = catalog
@@ -1032,7 +1032,7 @@ fn a_reply(to: &CataloguedFeedback, sent_at: i64) -> CataloguedFeedback {
         id: FeedbackId::generate(at(sent_at)),
         project: to.project.clone(),
         about: About::Feedback { feedback: to.id },
-        kind: FeedbackKind::Comment,
+        visibility: Visibility::Members,
         comment: Some(saying("Agreed.")),
         written_by: bea(),
         written_at: at(sent_at),

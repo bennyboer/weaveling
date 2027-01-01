@@ -49,7 +49,7 @@ async fn a_guest_leaves_no_remarks() {
     let asked = support::as_guest(&feedback, "guest_priya")
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Remark,
+            visibility: feedback_contract::VisibilityDTO::Readers,
             about: support::a_passage(),
             comment: support::saying("Mine."),
         })
@@ -151,7 +151,7 @@ async fn a_guest_gives_and_asks_for_feedback_on_their_copy_alone() {
     let drafted_elsewhere = priya
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: on_another,
             comment: support::saying("Elsewhere."),
         })
@@ -164,7 +164,7 @@ async fn a_guest_gives_and_asks_for_feedback_on_their_copy_alone() {
     let by_mallory = mallory
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: support::a_passage(),
             comment: support::saying("Me too."),
         })
@@ -218,7 +218,7 @@ async fn while_its_project_lies_in_the_trash_a_guest_finds_and_gives_no_feedback
     let asked = format!("/feedback/on?subjects=reading_copy:{READING_COPY}");
     let draft = || {
         priya.post("/feedback").json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: support::a_passage(),
             comment: support::saying("Still here?"),
         })
@@ -255,7 +255,7 @@ async fn a_guest_mentions_nobody() {
     let mentioning = priya
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: support::a_passage(),
             comment: vec![CommentBlockDTO::Paragraph {
                 runs: vec![CommentRunDTO::Mention {
@@ -370,7 +370,7 @@ async fn replying(
     server
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: AboutDTO::Feedback {
                 feedback: to.to_owned(),
             },
@@ -519,7 +519,7 @@ async fn an_account_let_in_to_a_copy_gives_feedback_there_as_a_guest_and_is_mark
         server
             .post("/feedback")
             .json(&DraftFeedbackRequest {
-                kind: feedback_contract::FeedbackKindDTO::Comment,
+                visibility: feedback_contract::VisibilityDTO::Members,
                 about: AboutDTO::Feedback {
                     feedback: hers.id.clone(),
                 },
@@ -556,7 +556,7 @@ async fn an_account_let_in_to_a_copy_mentions_nobody_and_finds_nothing_else_of_t
     let mentioning = marta
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: support::a_passage(),
             comment: vec![CommentBlockDTO::Paragraph {
                 runs: vec![CommentRunDTO::Mention {
@@ -597,7 +597,7 @@ async fn an_account_let_in_nowhere_gives_no_feedback_on_a_copy_of_a_project_it_i
     let drafting = support::as_(&feedback, "account_marta")
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: support::a_passage(),
             comment: support::saying("Me too."),
         })
@@ -823,7 +823,7 @@ async fn a_guest_forgotten_asking_for_their_comments_to_go_finds_them_erased_and
     let reply = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: AboutDTO::Feedback {
                 feedback: given.id.clone(),
             },

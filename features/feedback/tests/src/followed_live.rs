@@ -96,7 +96,7 @@ async fn a_reply_is_told_of_as_given_on_the_comment_it_replies_to() {
     let response = otto
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: AboutDTO::Feedback {
                 feedback: root.id.clone(),
             },

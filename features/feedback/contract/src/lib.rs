@@ -393,15 +393,14 @@ fn is_unset(set: &bool) -> bool {
     !set
 }
 
-/// What a piece of feedback is: a comment, which the project sees,
-/// or a remark an owner or an author leaves on a reading copy for every reader of it, guests too.
-/// Who sees a piece follows from its kind; a reply is always a comment.
+/// Who sees a piece of feedback: the members of the project, or every reader of the reading copy it is on, guests too,
+/// which only an owner or an author writes for. A reply is seen as the piece it replies to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum FeedbackKindDTO {
+pub enum VisibilityDTO {
     #[default]
-    Comment,
-    Remark,
+    Members,
+    Readers,
 }
 
 /// A piece of feedback, as whoever may see it finds it.
@@ -410,7 +409,7 @@ pub struct FeedbackDTO {
     pub id: String,
     pub about: AboutDTO,
     #[serde(default)]
-    pub kind: FeedbackKindDTO,
+    pub visibility: VisibilityDTO,
     pub comment: Vec<CommentBlockDTO>,
     /// Whether it is still a draft, which only whoever wrote it sees.
     pub draft: bool,
@@ -478,7 +477,7 @@ pub const COUNTED_AT_ONCE: usize = 100;
 pub struct DraftFeedbackRequest {
     pub about: AboutDTO,
     #[serde(default)]
-    pub kind: FeedbackKindDTO,
+    pub visibility: VisibilityDTO,
     pub comment: Vec<CommentBlockDTO>,
 }
 

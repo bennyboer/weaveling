@@ -12,7 +12,7 @@ use crate::comment::{Comment, Mentioned};
 use crate::feedback::{Asked, Counted, Page, Pending, Status};
 use crate::id::FeedbackId;
 use crate::link::{KnownProjectGuestLink, ProjectLink, ReadingCopyLink};
-use crate::piece::FeedbackKind;
+use crate::piece::Visibility;
 
 #[derive(Debug, Error)]
 pub enum CatalogError {
@@ -124,7 +124,7 @@ pub trait DraftsDropped: Send + Sync {
 pub struct PendingDraft {
     pub id: FeedbackId,
     pub about: About,
-    pub kind: FeedbackKind,
+    pub visibility: Visibility,
     pub comment: Comment,
     pub written_by: Agent,
     pub written_at: OffsetDateTime,
@@ -297,7 +297,7 @@ pub struct CataloguedFeedback {
     pub id: FeedbackId,
     pub project: ProjectLink,
     pub about: About,
-    pub kind: FeedbackKind,
+    pub visibility: Visibility,
     /// What it says; none once it was erased.
     pub comment: Option<Comment>,
     pub written_by: Agent,
@@ -323,7 +323,7 @@ impl CataloguedFeedback {
     /// Whether it is left for the authors to work through: a comment given and not done yet.
     /// A remark is the authors' own, so it is never pending.
     pub fn is_pending(&self) -> bool {
-        !self.is_draft() && !self.done && self.kind == FeedbackKind::Comment
+        !self.is_draft() && !self.done && self.visibility == Visibility::Members
     }
 
     /// Whom what it says mentions; nobody once it was erased.

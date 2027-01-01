@@ -1,7 +1,7 @@
 use eventsourcing::{AccountId, Agent, GuestId};
 use feedback_core::{
     About, BlockPath, CataloguedFeedback, Comment, CommentBlock, CommentRun, FeedbackCatalog,
-    FeedbackId, FeedbackKind, Mentioned, ProjectLink, ReadingCopyLink, ReadingCopyPlace, SceneLink,
+    FeedbackId, Mentioned, ProjectLink, ReadingCopyLink, ReadingCopyPlace, SceneLink, Visibility,
     WithTheirComments,
 };
 use serde_json::json;
@@ -43,7 +43,7 @@ fn a_comment_on_a_passage() -> CataloguedFeedback {
                 quote: "boats".to_owned(),
             },
         },
-        kind: FeedbackKind::Comment,
+        visibility: Visibility::Members,
         comment: Some(saying_to(
             Mentioned::Guest(GuestId::from("guest_priya")),
             " slow here.",
@@ -61,7 +61,7 @@ fn an_erased_remark_in_reply(to: FeedbackId) -> CataloguedFeedback {
         id: FeedbackId::generate(clock::at(2_000)),
         project: ProjectLink::from("project_loom"),
         about: About::Feedback { feedback: to },
-        kind: FeedbackKind::Remark,
+        visibility: Visibility::Readers,
         comment: None,
         written_by: Agent::System,
         written_at: clock::at(2_000),
@@ -144,7 +144,7 @@ fn a_reply_to_what_is_no_piece_of_feedback_is_unreadable() {
             "id": piece.to_string(),
             "project": "project_loom",
             "about": { "Feedback": { "feedback": "not a piece" } },
-            "kind": "comment",
+            "visibility": "members",
             "comment": null,
             "written_by": "system",
             "written_at": "1970-01-01T00:16:40Z",

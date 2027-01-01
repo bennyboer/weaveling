@@ -1,7 +1,7 @@
 use eventsourcing::{AccountId, Agent};
 use feedback_core::{
-    About, Comment, CommentBlock, CommentRun, FeedbackId, FeedbackKind, PendingDraft,
-    PendingDraftCatalog, ReadingCopyLink, ReadingCopyPlace, SectionLink,
+    About, Comment, CommentBlock, CommentRun, FeedbackId, PendingDraft, PendingDraftCatalog,
+    ReadingCopyLink, ReadingCopyPlace, SectionLink, Visibility,
 };
 use serde_json::json;
 use snapshots::Snapshotted;
@@ -9,14 +9,14 @@ use transactions::{InMemoryTransactions, Transactions};
 
 use super::InMemoryPendingDraftCatalog;
 
-fn a_draft(written_at: i64, kind: FeedbackKind) -> PendingDraft {
+fn a_draft(written_at: i64, visibility: Visibility) -> PendingDraft {
     PendingDraft {
         id: FeedbackId::generate(clock::at(written_at)),
         about: About::ReadingCopy {
             reading_copy: ReadingCopyLink::from("copy_loom"),
             place: ReadingCopyPlace::Section(SectionLink::from("section_market")),
         },
-        kind,
+        visibility,
         comment: Comment::new(vec![
             CommentBlock::Quote(vec![CommentRun::Text {
                 text: "The boats came in.".to_owned(),
@@ -41,8 +41,8 @@ fn a_draft(written_at: i64, kind: FeedbackKind) -> PendingDraft {
 async fn the_drafts_put_back_still_wait_on_their_reading_copy() {
     // given: a comment and a remark drafted on a reading copy not heard of yet
     let drafts = InMemoryPendingDraftCatalog::new();
-    let comment = a_draft(1_000, FeedbackKind::Comment);
-    let remark = a_draft(2_000, FeedbackKind::Remark);
+    let comment = a_draft(1_000, Visibility::Members);
+    let remark = a_draft(2_000, Visibility::Readers);
     let mut transaction = InMemoryTransactions::new()
         .begin()
         .await
@@ -96,7 +96,7 @@ fn a_draft_that_says_nothing_is_unreadable() {
     let put_back = drafts.put_back(json!([{
         "id": draft.to_string(),
         "about": { "ReadingCopy": { "reading_copy": "copy_loom", "place": "Whole" } },
-        "kind": "comment",
+        "visibility": "members",
         "comment": [],
         "written_by": "local",
         "written_at": "1970-01-01T00:16:40Z"

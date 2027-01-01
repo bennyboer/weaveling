@@ -191,7 +191,7 @@ mod tests {
     use time::Duration;
 
     use super::*;
-    use crate::feedback::model::{About, FeedbackKind, ReadingCopyPlace};
+    use crate::feedback::model::{About, ReadingCopyPlace, Visibility};
     use crate::readings::reading_copies::ReadingCopyId;
 
     fn a_piece(id: &str) -> Feedback {
@@ -201,7 +201,7 @@ mod tests {
                 reading_copy: ReadingCopyId::from("reading-copy".to_owned()),
                 place: ReadingCopyPlace::Whole,
             },
-            kind: FeedbackKind::Comment,
+            visibility: Visibility::Members,
             comment: Vec::new(),
             draft: false,
             by_you: false,

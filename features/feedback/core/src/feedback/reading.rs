@@ -14,7 +14,7 @@ use crate::feedback::{
 };
 use crate::id::FeedbackId;
 use crate::link::{ProjectLink, ReadingCopyLink};
-use crate::piece::{FeedbackKind, MentionedAsGuests, SharedSubject};
+use crate::piece::{MentionedAsGuests, SharedSubject, Visibility};
 
 impl FeedbackCore {
     /// A piece as the agent may find it: a draft only by whoever wrote it, feedback submitted by anyone.
@@ -80,7 +80,7 @@ impl FeedbackCore {
         let mut remembered = AnsweredOnce::default();
         let mut remarks = Vec::new();
         for root in self.feedback.pieces(&threads).await? {
-            if root.kind == FeedbackKind::Remark
+            if root.visibility == Visibility::Readers
                 && self
                     .comes_as_a_guest_as_remembered(&mut remembered, agent, &root.project)
                     .await?
@@ -132,7 +132,7 @@ impl FeedbackCore {
             false => {
                 let asked = Asked {
                     given_by: Some(vec![agent.clone()]),
-                    kinds_from_anyone: vec![FeedbackKind::Remark],
+                    visibilities_from_anyone: vec![Visibility::Readers],
                     ..asked.clone()
                 };
 

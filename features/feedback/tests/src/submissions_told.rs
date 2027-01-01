@@ -5,8 +5,8 @@ use eventsourcing::{
     AccountId, Agent, AggregateId, EventStore, GuestId, InMemoryEventStore, Version,
 };
 use feedback_contract::{
-    AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, FeedbackKindDTO,
-    MentionedDTO,
+    AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, MentionedDTO,
+    VisibilityDTO,
 };
 use guests_support::HearsGuestAccess;
 use std::str::FromStr;
@@ -42,7 +42,7 @@ async fn remarked(server: &axum_test::TestServer, comment: Vec<CommentBlockDTO>)
     server
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: FeedbackKindDTO::Remark,
+            visibility: VisibilityDTO::Readers,
             about: support::a_passage(),
             comment,
         })
@@ -166,7 +166,7 @@ async fn replied(server: &axum_test::TestServer, to: &str, said: &str) -> Feedba
     server
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: FeedbackKindDTO::Comment,
+            visibility: VisibilityDTO::Members,
             about: AboutDTO::Feedback {
                 feedback: to.to_owned(),
             },

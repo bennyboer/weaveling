@@ -1,6 +1,6 @@
 use feedback_contract::{
-    AboutDTO, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO, FeedbackKindDTO,
-    RewriteFeedbackRequest, SubjectDTO,
+    AboutDTO, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO, RewriteFeedbackRequest,
+    SubjectDTO, VisibilityDTO,
 };
 
 use crate::feedback::model::{CommentBlock, FeedbackId, Reply};
@@ -50,7 +50,7 @@ pub async fn reply(root: &FeedbackId, comment: &[CommentBlock]) -> Result<Reply,
         about: AboutDTO::Feedback {
             feedback: root.to_string(),
         },
-        kind: FeedbackKindDTO::Comment,
+        visibility: VisibilityDTO::Members,
         comment: comment
             .iter()
             .map(crate::feedback::model::to_comment_block_dto)

@@ -1160,10 +1160,10 @@ test("a guest finds the authors' comments for the readers beside her own, each n
   // one marked done, and her own comment marked done
   await aServerWithAccounts(page);
   await guestReadingAnswered(page);
-  const piece = (id: string, kind: string, done: boolean, text: string, hers: boolean) => ({
+  const piece = (id: string, visibility: string, done: boolean, text: string, hers: boolean) => ({
     id,
     about: { kind: "reading_copy", reading_copy: "copy_lena", place: { kind: "whole" } },
-    kind,
+    visibility,
     comment: [{ kind: "paragraph", runs: [{ kind: "text", text }] }],
     draft: false,
     by_you: hers,
@@ -1178,9 +1178,9 @@ test("a guest finds the authors' comments for the readers beside her own, each n
     (route) =>
       route.fulfill({
         json: [
-          piece("feedback_left", "remark", false, "Read this closely.", false),
-          piece("feedback_settled", "remark", true, "Heard enough here.", false),
-          piece("feedback_hers", "comment", true, "The loom scene drags.", true),
+          piece("feedback_left", "readers", false, "Read this closely.", false),
+          piece("feedback_settled", "readers", true, "Heard enough here.", false),
+          piece("feedback_hers", "members", true, "The loom scene drags.", true),
         ],
       }),
   );
@@ -1236,10 +1236,10 @@ test("a guest replying to a remark is told only they and the authors see the rep
   // given: Priya reading in the guest's view, the authors' remark and her own comment given
   await aServerWithAccounts(page);
   await guestReadingAnswered(page);
-  const piece = (id: string, kind: string, by: string, mine: boolean) => ({
+  const piece = (id: string, visibility: string, by: string, mine: boolean) => ({
     id,
     about: { kind: "reading_copy", reading_copy: "copy_lena", place: { kind: "whole" } },
-    kind,
+    visibility,
     comment: [{ kind: "paragraph", runs: [{ kind: "text", text: `Said by ${by}.` }] }],
     draft: false,
     by_you: mine,
@@ -1257,8 +1257,8 @@ test("a guest replying to a remark is told only they and the authors see the rep
 
       return route.fulfill({
         json: [
-          piece("feedback_remark", "remark", "Ada", false),
-          piece("feedback_hers", "comment", "Priya", true),
+          piece("feedback_remark", "readers", "Ada", false),
+          piece("feedback_hers", "members", "Priya", true),
         ],
       });
     },

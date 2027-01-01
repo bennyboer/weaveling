@@ -6,13 +6,13 @@ use time::OffsetDateTime;
 
 use super::InMemoryPendingDraftCatalog;
 use crate::kept::feedback::{self, KeptAbout, KeptBlock};
-use crate::written::{self, WrittenAgent, WrittenKind};
+use crate::written::{self, WrittenAgent, WrittenVisibility};
 
 #[derive(Serialize, Deserialize)]
 struct Written {
     id: String,
     about: KeptAbout,
-    kind: WrittenKind,
+    visibility: WrittenVisibility,
     comment: Vec<KeptBlock>,
     written_by: WrittenAgent,
     #[serde(with = "time::serde::rfc3339")]
@@ -29,7 +29,7 @@ impl Snapshotted for InMemoryPendingDraftCatalog {
             .map(|draft| Written {
                 id: draft.id.to_string(),
                 about: feedback::kept_about(&draft.about),
-                kind: written::written_kind(draft.kind),
+                visibility: written::written_visibility(draft.visibility),
                 comment: feedback::kept_comment(&draft.comment),
                 written_by: written::written_agent(&draft.written_by),
                 written_at: draft.written_at,
@@ -48,7 +48,7 @@ impl Snapshotted for InMemoryPendingDraftCatalog {
                 Ok(PendingDraft {
                     id: written::read_feedback_id(&each.id)?,
                     about: feedback::about_of(each.about).map_err(written::unreadable)?,
-                    kind: written::read_kind(each.kind),
+                    visibility: written::read_visibility(each.visibility),
                     comment: feedback::comment_of(each.comment).map_err(written::unreadable)?,
                     written_by: written::read_agent(each.written_by),
                     written_at: each.written_at,

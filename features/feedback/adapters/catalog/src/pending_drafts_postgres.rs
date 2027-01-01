@@ -11,7 +11,7 @@ use transactions::postgres;
 use crate::kept;
 
 const KEEP: &str = "
-    INSERT INTO pending_drafts (draft, reading_copy, about, kind, comment, written_by_kind, written_by_id, written_at)
+    INSERT INTO pending_drafts (draft, reading_copy, about, visibility, comment, written_by_kind, written_by_id, written_at)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
     ON CONFLICT (draft) DO NOTHING
 ";
@@ -19,18 +19,18 @@ const KEEP: &str = "
 const FORGET: &str = "DELETE FROM pending_drafts WHERE draft = $1";
 
 const FOUND: &str = "
-    SELECT draft, about, kind, comment, written_by_kind, written_by_id, written_at FROM pending_drafts
+    SELECT draft, about, visibility, comment, written_by_kind, written_by_id, written_at FROM pending_drafts
     WHERE draft = $1
 ";
 
 const WAITING_ON: &str = "
-    SELECT draft, about, kind, comment, written_by_kind, written_by_id, written_at FROM pending_drafts
+    SELECT draft, about, visibility, comment, written_by_kind, written_by_id, written_at FROM pending_drafts
     WHERE reading_copy = $1
     ORDER BY written_at, draft
 ";
 
 const BEGUN_BEFORE: &str = "
-    SELECT draft, about, kind, comment, written_by_kind, written_by_id, written_at FROM pending_drafts
+    SELECT draft, about, visibility, comment, written_by_kind, written_by_id, written_at FROM pending_drafts
     WHERE written_at < $1
     ORDER BY written_at, draft
     LIMIT $2
@@ -50,7 +50,7 @@ impl PostgresPendingDraftCatalog {
 fn to_pending_draft(row: &PgRow) -> Result<PendingDraft, CatalogError> {
     let id: String = row.try_get("draft").map_err(CatalogError::backend)?;
     let about: String = row.try_get("about").map_err(CatalogError::backend)?;
-    let kind: String = row.try_get("kind").map_err(CatalogError::backend)?;
+    let visibility: String = row.try_get("visibility").map_err(CatalogError::backend)?;
     let comment: String = row.try_get("comment").map_err(CatalogError::backend)?;
     let written_by_kind: String = row
         .try_get("written_by_kind")
@@ -63,7 +63,7 @@ fn to_pending_draft(row: &PgRow) -> Result<PendingDraft, CatalogError> {
     Ok(PendingDraft {
         id: FeedbackId::from_str(&id).map_err(CatalogError::backend)?,
         about: kept::feedback::to_about(&about)?,
-        kind: kept::feedback::to_kind(&kind)?,
+        visibility: kept::feedback::to_visibility(&visibility)?,
         comment: kept::feedback::to_comment(&comment)?,
         written_by: kept::writers::read(&written_by_kind, &written_by_id)?,
         written_at: kept::moments::read(written_at)?,
@@ -87,7 +87,7 @@ impl PendingDraftCatalog for PostgresPendingDraftCatalog {
             .bind(draft.id.to_string())
             .bind(copy.as_str())
             .bind(kept::feedback::to_about_column(&draft.about))
-            .bind(kept::feedback::to_kind_column(draft.kind))
+            .bind(kept::feedback::to_visibility_column(draft.visibility))
             .bind(kept::feedback::to_comment_column(&draft.comment))
             .bind(writer_kind)
             .bind(writer_id)

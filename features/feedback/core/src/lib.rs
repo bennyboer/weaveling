@@ -33,8 +33,8 @@ pub use following::{FeedbackFollowers, NobodyFollows};
 pub use id::{FeedbackId, SubmissionId};
 pub use link::{KnownProjectGuestLink, ProjectLink, ReadingCopyLink, SceneLink, SectionLink};
 pub use piece::{
-    Deleter, Feedback, FeedbackCommand, FeedbackEvent, FeedbackKind, FeedbackRefused, GuestGiver,
-    KIND, MentionedAsGuests, MentionedReader, SharedSubject, Submission, Watcher,
+    Deleter, Feedback, FeedbackCommand, FeedbackEvent, FeedbackRefused, GuestGiver, KIND,
+    MentionedAsGuests, MentionedReader, SharedSubject, Submission, Visibility, Watcher,
 };
 pub use quote::{Quote, Quoted};
 pub use watches::{WATCHES_KIND, Watches, WatchesCommand, WatchesEvent};

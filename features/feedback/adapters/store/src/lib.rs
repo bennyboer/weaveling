@@ -9,10 +9,9 @@ use eventsourcing::{AccountId, Agent, Codec, GuestId};
 use std::str::FromStr;
 
 use feedback_core::{
-    About, BlockPath, Comment, CommentBlock, CommentRun, FeedbackEvent, FeedbackId, FeedbackKind,
-    GuestGiver, Mentioned, MentionedReader, ProjectLink, Quote, Quoted, ReadingCopyLink,
-    ReadingCopyPlace, SceneLink, SectionLink, SharedSubject, Subject, Submission, SubmissionId,
-    Watcher,
+    About, BlockPath, Comment, CommentBlock, CommentRun, FeedbackEvent, FeedbackId, GuestGiver,
+    Mentioned, MentionedReader, ProjectLink, Quote, Quoted, ReadingCopyLink, ReadingCopyPlace,
+    SceneLink, SectionLink, SharedSubject, Subject, Submission, SubmissionId, Visibility, Watcher,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -77,8 +76,7 @@ enum StoredFeedbackEvent {
     Drafted {
         project: String,
         about: StoredAbout,
-        #[serde(default)]
-        kind: StoredKind,
+        visibility: StoredVisibility,
         comment: Vec<StoredBlock>,
     },
     Reworded {
@@ -102,8 +100,7 @@ enum StoredFeedbackEvent {
     Snapshotted {
         project: String,
         about: Option<StoredAbout>,
-        #[serde(default)]
-        kind: StoredKind,
+        visibility: StoredVisibility,
         comment: Option<Vec<StoredBlock>>,
         written_by: StoredAgent,
         written_at: String,
@@ -115,28 +112,27 @@ enum StoredFeedbackEvent {
     },
 }
 
-/// What a piece is, as stored; a piece stored before it had a kind is a comment.
-#[derive(Serialize, Deserialize, Default, Clone, Copy)]
-enum StoredKind {
-    #[default]
-    Comment,
-    Remark,
+/// Who sees a piece, as stored.
+#[derive(Serialize, Deserialize, Clone, Copy)]
+enum StoredVisibility {
+    Members,
+    Readers,
 }
 
-impl From<FeedbackKind> for StoredKind {
-    fn from(kind: FeedbackKind) -> Self {
-        match kind {
-            FeedbackKind::Comment => Self::Comment,
-            FeedbackKind::Remark => Self::Remark,
+impl From<Visibility> for StoredVisibility {
+    fn from(visibility: Visibility) -> Self {
+        match visibility {
+            Visibility::Members => Self::Members,
+            Visibility::Readers => Self::Readers,
         }
     }
 }
 
-impl From<StoredKind> for FeedbackKind {
-    fn from(stored: StoredKind) -> Self {
+impl From<StoredVisibility> for Visibility {
+    fn from(stored: StoredVisibility) -> Self {
         match stored {
-            StoredKind::Comment => Self::Comment,
-            StoredKind::Remark => Self::Remark,
+            StoredVisibility::Members => Self::Members,
+            StoredVisibility::Readers => Self::Readers,
         }
     }
 }
@@ -557,12 +553,12 @@ impl From<&FeedbackEvent> for StoredFeedbackEvent {
             FeedbackEvent::Drafted {
                 project,
                 about,
-                kind,
+                visibility,
                 comment,
             } => Self::Drafted {
                 project: project.to_string(),
                 about: StoredAbout::from(about),
-                kind: StoredKind::from(*kind),
+                visibility: StoredVisibility::from(*visibility),
                 comment: stored_comment(comment),
             },
             FeedbackEvent::Reworded(comment) => Self::Reworded {
@@ -598,7 +594,7 @@ impl From<&FeedbackEvent> for StoredFeedbackEvent {
             FeedbackEvent::Snapshotted {
                 project,
                 about,
-                kind,
+                visibility,
                 comment,
                 written_by,
                 written_at,
@@ -610,7 +606,7 @@ impl From<&FeedbackEvent> for StoredFeedbackEvent {
             } => Self::Snapshotted {
                 project: project.to_string(),
                 about: about.as_ref().map(StoredAbout::from),
-                kind: StoredKind::from(*kind),
+                visibility: StoredVisibility::from(*visibility),
                 comment: comment.as_ref().map(stored_comment),
                 written_by: StoredAgent::from(written_by),
                 written_at: text::to_text(*written_at),
@@ -632,12 +628,12 @@ impl TryFrom<StoredFeedbackEvent> for FeedbackEvent {
             StoredFeedbackEvent::Drafted {
                 project,
                 about,
-                kind,
+                visibility,
                 comment,
             } => Self::Drafted {
                 project: ProjectLink::from(project),
                 about: About::try_from(about)?,
-                kind: FeedbackKind::from(kind),
+                visibility: Visibility::from(visibility),
                 comment: comment_of(comment)?,
             },
             StoredFeedbackEvent::Reworded { comment } => Self::Reworded(comment_of(comment)?),
@@ -669,7 +665,7 @@ impl TryFrom<StoredFeedbackEvent> for FeedbackEvent {
             StoredFeedbackEvent::Snapshotted {
                 project,
                 about,
-                kind,
+                visibility,
                 comment,
                 written_by,
                 written_at,
@@ -681,7 +677,7 @@ impl TryFrom<StoredFeedbackEvent> for FeedbackEvent {
             } => Self::Snapshotted {
                 project: ProjectLink::from(project),
                 about: about.map(About::try_from).transpose()?,
-                kind: FeedbackKind::from(kind),
+                visibility: Visibility::from(visibility),
                 comment: comment.map(comment_of).transpose()?,
                 written_by: Agent::from(written_by),
                 written_at: moment(&written_at)?,
@@ -819,7 +815,7 @@ mod tests {
             every.push(FeedbackEvent::Drafted {
                 project: ProjectLink::from("project_loom"),
                 about: in_the_copy(place),
-                kind: FeedbackKind::Remark,
+                visibility: Visibility::Readers,
                 comment: a_comment(),
             });
         }
@@ -832,7 +828,7 @@ mod tests {
             every.push(FeedbackEvent::Snapshotted {
                 project: ProjectLink::from("project_loom"),
                 about: Some(in_the_copy(ReadingCopyPlace::Whole)),
-                kind: FeedbackKind::Remark,
+                visibility: Visibility::Readers,
                 comment: Some(a_comment()),
                 written_by,
                 written_at: AT + Duration::seconds(7),
@@ -851,13 +847,13 @@ mod tests {
         every.push(FeedbackEvent::Drafted {
             project: ProjectLink::from("project_loom"),
             about: reply.clone(),
-            kind: FeedbackKind::Comment,
+            visibility: Visibility::Members,
             comment: a_comment(),
         });
         every.push(FeedbackEvent::Snapshotted {
             project: ProjectLink::from("project_loom"),
             about: Some(reply),
-            kind: FeedbackKind::Comment,
+            visibility: Visibility::Members,
             comment: Some(a_comment()),
             written_by: Agent::Account(AccountId::from("account_bea")),
             written_at: AT,
@@ -872,7 +868,7 @@ mod tests {
         every.push(FeedbackEvent::Snapshotted {
             project: ProjectLink::from("project_loom"),
             about: Some(in_the_copy(ReadingCopyPlace::Whole)),
-            kind: FeedbackKind::Comment,
+            visibility: Visibility::Members,
             comment: None,
             written_by: Agent::System,
             written_at: AT,
@@ -887,7 +883,7 @@ mod tests {
         every.push(FeedbackEvent::Snapshotted {
             project: ProjectLink::from("project_loom"),
             about: None,
-            kind: FeedbackKind::Comment,
+            visibility: Visibility::Members,
             comment: None,
             written_by: Agent::Account(AccountId::from("account_ada")),
             written_at: AT,
@@ -906,26 +902,6 @@ mod tests {
                 "{event:?}"
             );
         }
-    }
-
-    #[test]
-    fn a_piece_kept_before_it_had_a_kind_reads_back_as_a_comment() {
-        // given: a drafting kept as it was before pieces had a kind
-        let drafted = FeedbackEvent::Drafted {
-            project: ProjectLink::from("project_loom"),
-            about: in_the_copy(ReadingCopyPlace::Whole),
-            kind: FeedbackKind::Comment,
-            comment: a_comment(),
-        };
-        let mut kept = serde_json::to_value(StoredFeedbackEvent::from(&drafted))
-            .expect("a drafting is always kept");
-        kept["Drafted"]
-            .as_object_mut()
-            .expect("a drafting is kept as an object")
-            .remove("kind");
-
-        // expect: it reads back as a comment
-        assert_eq!((codec().event)(kept), Some(drafted));
     }
 
     #[test]

@@ -8,7 +8,7 @@ use time::OffsetDateTime;
 
 use super::InMemoryFeedbackCatalog;
 use crate::kept::feedback::{self, KeptAbout, KeptBlock};
-use crate::written::{self, WrittenAgent, WrittenKind};
+use crate::written::{self, WrittenAgent, WrittenVisibility};
 
 #[derive(Serialize, Deserialize)]
 struct Written {
@@ -21,7 +21,7 @@ struct WrittenPiece {
     id: String,
     project: String,
     about: KeptAbout,
-    kind: WrittenKind,
+    visibility: WrittenVisibility,
     comment: Option<Vec<KeptBlock>>,
     written_by: WrittenAgent,
     #[serde(with = "time::serde::rfc3339")]
@@ -114,7 +114,7 @@ fn written_piece(piece: &CataloguedFeedback) -> WrittenPiece {
         id: piece.id.to_string(),
         project: piece.project.to_string(),
         about: feedback::kept_about(&piece.about),
-        kind: written::written_kind(piece.kind),
+        visibility: written::written_visibility(piece.visibility),
         comment: piece.comment.as_ref().map(feedback::kept_comment),
         written_by: written::written_agent(&piece.written_by),
         written_at: piece.written_at,
@@ -129,7 +129,7 @@ fn read_piece(written: WrittenPiece) -> Result<CataloguedFeedback, Unreadable> {
         id: written::read_feedback_id(&written.id)?,
         project: ProjectLink::from(written.project),
         about: feedback::about_of(written.about).map_err(written::unreadable)?,
-        kind: written::read_kind(written.kind),
+        visibility: written::read_visibility(written.visibility),
         comment: written
             .comment
             .map(feedback::comment_of)

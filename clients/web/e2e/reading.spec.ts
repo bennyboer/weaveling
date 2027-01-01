@@ -3410,7 +3410,7 @@ async function remarksDrafted(page: Page) {
     (url) => url.pathname === "/api/feedback",
     (route) => {
       const body = route.request().postDataJSON();
-      if (body.kind !== "remark") {
+      if (body.visibility !== "readers") {
         return route.fallback();
       }
       asked.push(body);
@@ -3418,7 +3418,7 @@ async function remarksDrafted(page: Page) {
         json: {
           id: `feedback_remark_${asked.length}`,
           about: body.about,
-          kind: "remark",
+          visibility: "readers",
           comment: body.comment,
           draft: true,
           by_you: true,
@@ -3522,13 +3522,13 @@ test("an author comments on the whole copy for the readers, kept as a remark", a
           await (
             await page.request.get(`${API}/feedback/drafts?subjects=reading_copy:${copy}`)
           ).json()
-        ).map((draft: { kind: string; about: { place: unknown } }) => [
-          draft.kind,
+        ).map((draft: { visibility: string; about: { place: unknown } }) => [
+          draft.visibility,
           draft.about.place,
         ]),
       { message: "the drafts' list is kept by a listener, and catches up a moment after a draft is made" },
     )
-    .toEqual([["remark", { kind: "whole" }]]);
+    .toEqual([["readers", { kind: "whole" }]]);
   // and: commenting on the whole copy is offered again
   await expect(
     feedback(page).getByRole("button", { name: "Comment on the whole copy" }),
@@ -3542,18 +3542,18 @@ test("drafts for the members and for the readers are submitted together, the but
   await aCopyOfAWorkWritten(page, "ReadingRemarkSubmit");
   const copy = new URL(page.url()).pathname.split("/").pop();
   const wrote = (text: string) => [{ kind: "paragraph", runs: [{ kind: "text", text }] }];
-  const draft = (id: string, kind: string, text: string) => ({
+  const draft = (id: string, visibility: string, text: string) => ({
     id,
     about: { kind: "reading_copy", reading_copy: copy, place: { kind: "whole" } },
-    kind,
+    visibility,
     comment: wrote(text),
     draft: true,
     by_you: true,
     written_at: "2026-12-17T10:00:00Z",
   });
   const drafted = [
-    draft("feedback_comment", "comment", "Slow start."),
-    draft("feedback_remark", "remark", "Read it in one go."),
+    draft("feedback_comment", "members", "Slow start."),
+    draft("feedback_remark", "readers", "Read it in one go."),
   ];
   await page.route(
     (url) => url.pathname === "/api/feedback/drafts",
@@ -3608,14 +3608,14 @@ test("comments for the readers and for the members stand in one list, each namin
   await aCopyOfAWorkWritten(page, "ReadingRemarksGiven");
   const copy = new URL(page.url()).pathname.split("/").pop();
   const lastScene = await work(page).locator(".scene").last().getAttribute("data-scene");
-  const given = (id: string, kind: string, done: boolean, text: string, place: object) => ({
+  const given = (id: string, visibility: string, done: boolean, text: string, place: object) => ({
     id,
     about: { kind: "reading_copy", reading_copy: copy, place },
-    kind,
+    visibility,
     comment: [{ kind: "paragraph", runs: [{ kind: "text", text }] }],
     draft: false,
     by_you: false,
-    written_by: kind === "remark" ? "Ada" : "Hedy",
+    written_by: visibility === "readers" ? "Ada" : "Hedy",
     written_at: "2026-12-17T10:00:00Z",
     submitted_at: "2026-12-17T10:05:00Z",
     done,
@@ -3625,7 +3625,7 @@ test("comments for the readers and for the members stand in one list, each namin
     (route) =>
       route.fulfill({
         json: [
-          given("feedback_left", "remark", false, "Read this closely.", {
+          given("feedback_left", "readers", false, "Read this closely.", {
             kind: "passage",
             scene: lastScene,
             block_path: [0],
@@ -3633,8 +3633,8 @@ test("comments for the readers and for the members stand in one list, each namin
             to: 9,
             quote: "Everybody",
           }),
-          given("feedback_settled", "remark", true, "Heard enough here.", { kind: "whole" }),
-          given("feedback_hedy", "comment", false, "Slow start.", { kind: "whole" }),
+          given("feedback_settled", "readers", true, "Heard enough here.", { kind: "whole" }),
+          given("feedback_hedy", "members", false, "Slow start.", { kind: "whole" }),
         ],
       }),
   );
@@ -3693,18 +3693,18 @@ test("the comments are narrowed to those seen by the readers or by the members, 
   await aCopyOfAWorkWritten(page, "ReadingSeenBy");
   const copy = new URL(page.url()).pathname.split("/").pop();
   const lastScene = await work(page).locator(".scene").last().getAttribute("data-scene");
-  const given = (id: string, kind: string, text: string) => ({
+  const given = (id: string, visibility: string, text: string) => ({
     id,
     about: {
       kind: "reading_copy",
       reading_copy: copy,
       place: { kind: "passage", scene: lastScene, block_path: [0], from: 0, to: 9, quote: "Everybody" },
     },
-    kind,
+    visibility,
     comment: [{ kind: "paragraph", runs: [{ kind: "text", text }] }],
     draft: false,
     by_you: false,
-    written_by: kind === "remark" ? "Ada" : "Hedy",
+    written_by: visibility === "readers" ? "Ada" : "Hedy",
     written_at: "2026-12-17T10:00:00Z",
     submitted_at: "2026-12-17T10:05:00Z",
     done: false,
@@ -3714,8 +3714,8 @@ test("the comments are narrowed to those seen by the readers or by the members, 
     (route) =>
       route.fulfill({
         json: [
-          given("feedback_ada", "remark", "Read this closely."),
-          given("feedback_hedy", "comment", "Slow start."),
+          given("feedback_ada", "readers", "Read this closely."),
+          given("feedback_hedy", "members", "Slow start."),
         ],
       }),
   );
@@ -3787,12 +3787,12 @@ test("an author comments on a section for the readers from its comment button, k
         await (
           await page.request.get(`${API}/feedback/drafts?subjects=reading_copy:${copy}`)
         ).json()
-      ).map((draft: { kind: string; about: { place: { kind: string } } }) => [
-        draft.kind,
+      ).map((draft: { visibility: string; about: { place: { kind: string } } }) => [
+        draft.visibility,
         draft.about.place.kind,
       ]),
     )
-    .toEqual([["remark", "section"]]);
+    .toEqual([["readers", "section"]]);
   // and: the button is filled, as a draft lies there
   await expect(button).toHaveClass(/drafted/);
 });
@@ -3821,10 +3821,10 @@ async function threadsAnswered(page: Page, aGuestRepliedToTheRemark: boolean) {
   const copy = new URL(page.url()).pathname.split("/").pop();
   const at = { written_at: "2026-12-17T10:00:00Z", submitted_at: "2026-12-17T10:05:00Z" };
   const wrote = (text: string) => [{ kind: "paragraph", runs: [{ kind: "text", text }] }];
-  const piece = (id: string, kind: string, by: string, guest: boolean, text: string) => ({
+  const piece = (id: string, visibility: string, by: string, guest: boolean, text: string) => ({
     id,
     about: { kind: "reading_copy", reading_copy: copy, place: { kind: "whole" } },
-    kind,
+    visibility,
     comment: wrote(text),
     draft: false,
     by_you: false,
@@ -3859,9 +3859,9 @@ async function threadsAnswered(page: Page, aGuestRepliedToTheRemark: boolean) {
 
       return route.fulfill({
         json: [
-          piece("feedback_priyas", "comment", "Priya", true, "Lovely boats."),
-          piece("feedback_remark", "remark", "Otto", false, "Read this closely."),
-          piece("feedback_hedys", "comment", "Hedy", false, "Slow start."),
+          piece("feedback_priyas", "members", "Priya", true, "Lovely boats."),
+          piece("feedback_remark", "readers", "Otto", false, "Read this closely."),
+          piece("feedback_hedys", "members", "Hedy", false, "Slow start."),
         ],
       });
     },
@@ -4053,12 +4053,12 @@ test("an author comments on a passage in the live work for the readers, kept as 
         await (
           await page.request.get(`${API}/feedback/drafts?subjects=reading_copy:${copy}`)
         ).json()
-      ).map((draft: { kind: string; about: { place: { kind: string } } }) => [
-        draft.kind,
+      ).map((draft: { visibility: string; about: { place: { kind: string } } }) => [
+        draft.visibility,
         draft.about.place.kind,
       ]),
     )
-    .toEqual([["remark", "passage"]]);
+    .toEqual([["readers", "passage"]]);
 });
 
 test("a passage whose scene changed before its copy was made is kept on the scene, and said so", async ({

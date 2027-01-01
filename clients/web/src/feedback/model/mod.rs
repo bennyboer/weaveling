@@ -9,7 +9,7 @@ pub use comment::{
 use std::collections::HashMap;
 
 use feedback_contract::{
-    AboutDTO, FeedbackDTO, FeedbackKindDTO, ListedGiverDTO, PendingDTO, ReadingCopyPlaceDTO,
+    AboutDTO, FeedbackDTO, ListedGiverDTO, PendingDTO, ReadingCopyPlaceDTO, VisibilityDTO,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -33,20 +33,20 @@ pub enum About {
     },
 }
 
-/// What a piece of feedback is: a comment, which the project sees,
-/// or a remark an owner or an author leaves for every reader of the copy, guests too.
+/// Who sees a piece of feedback: the members of the project,
+/// or every reader of the copy, guests too, which only an owner or an author writes for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum FeedbackKind {
+pub enum Visibility {
     #[default]
-    Comment,
-    Remark,
+    Members,
+    Readers,
 }
 
 /// What a piece of feedback is, as the feedback tells it.
-pub fn to_feedback_kind(dto: FeedbackKindDTO) -> FeedbackKind {
+pub fn to_visibility(dto: VisibilityDTO) -> Visibility {
     match dto {
-        FeedbackKindDTO::Comment => FeedbackKind::Comment,
-        FeedbackKindDTO::Remark => FeedbackKind::Remark,
+        VisibilityDTO::Members => Visibility::Members,
+        VisibilityDTO::Readers => Visibility::Readers,
     }
 }
 
@@ -154,7 +154,7 @@ pub struct FeedbackCount {
 pub struct Feedback {
     pub id: FeedbackId,
     pub about: About,
-    pub kind: FeedbackKind,
+    pub visibility: Visibility,
     pub comment: Vec<CommentBlock>,
     pub draft: bool,
     pub by_you: bool,
@@ -225,7 +225,7 @@ pub fn to_feedback(dto: FeedbackDTO) -> Result<Feedback, ApiError> {
     Ok(Feedback {
         id: FeedbackId::from(dto.id),
         about: crate::feedback::model::to_about(dto.about)?,
-        kind: crate::feedback::model::to_feedback_kind(dto.kind),
+        visibility: crate::feedback::model::to_visibility(dto.visibility),
         comment: dto
             .comment
             .into_iter()

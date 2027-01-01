@@ -17,10 +17,10 @@ use axum::routing;
 use axum::{Extension, Json};
 use eventsourcing::Agent;
 use feedback_contract::{
-    AboutDTO, AskedDTO, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO, FeedbackKindDTO,
-    GiverDTO, ListedGiverDTO, MentionableDTO, MentionableQuery, PendingDTO, PlaceDTO,
-    RewriteFeedbackRequest, SubjectDTO, SubmitDraftsRequest, UnknownKind, WatchingDTO, order,
-    refused, status,
+    AboutDTO, AskedDTO, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO, GiverDTO,
+    ListedGiverDTO, MentionableDTO, MentionableQuery, PendingDTO, PlaceDTO, RewriteFeedbackRequest,
+    SubjectDTO, SubmitDraftsRequest, UnknownKind, VisibilityDTO, WatchingDTO, order, refused,
+    status,
 };
 use feedback_core::{
     Asked, FeedbackCore, FeedbackError, InvalidComment, Order, Page, ProjectLink, Status, Subject,
@@ -572,7 +572,7 @@ async fn draft(
     Json(asked): Json<DraftFeedbackRequest>,
 ) -> Result<(StatusCode, Json<FeedbackDTO>), Problem> {
     if let AboutDTO::Feedback { feedback: to } = &asked.about {
-        if asked.kind == FeedbackKindDTO::Remark {
+        if asked.visibility == VisibilityDTO::Readers {
             return Err(problem_of(FeedbackError::RepliesSentAtOnce));
         }
         let replied = feedback
@@ -588,7 +588,7 @@ async fn draft(
     let drafted = feedback
         .draft(
             transformer::about_of(asked.about)?,
-            transformer::kind_of(asked.kind),
+            transformer::visibility_of(asked.visibility),
             transformer::comment_of(asked.comment)?,
             &agent,
         )

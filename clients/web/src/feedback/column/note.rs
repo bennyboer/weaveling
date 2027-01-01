@@ -4,7 +4,7 @@ use leptos::{IntoView, ev, html};
 use crate::feedback::column::FeedbackColumn;
 use crate::feedback::composer;
 use crate::feedback::composer::Composing;
-use crate::feedback::model::{About, CommentBlock, Feedback, FeedbackId, FeedbackKind};
+use crate::feedback::model::{About, CommentBlock, Feedback, FeedbackId, Visibility};
 use crate::feedback::piece_shown;
 use crate::feedback::piece_shown::{LEAVING_FOR, SETTLED_BEFORE_LEAVING};
 use crate::feedback::service;
@@ -106,7 +106,7 @@ impl Note {
 
     fn remark(self) -> bool {
         self.piece
-            .with_value(|piece| piece.kind == FeedbackKind::Remark)
+            .with_value(|piece| piece.visibility == Visibility::Readers)
     }
 
     fn yours(self) -> bool {

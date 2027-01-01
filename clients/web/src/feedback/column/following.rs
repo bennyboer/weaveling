@@ -6,7 +6,7 @@ use crate::feedback::column::listed;
 use crate::feedback::column::{FEEDBACK, FeedbackColumn};
 use crate::feedback::followed;
 use crate::feedback::followed::FollowedFeedback;
-use crate::feedback::model::{About, Feedback, FeedbackId, FeedbackKind, ReadingCopyPlace};
+use crate::feedback::model::{About, Feedback, FeedbackId, ReadingCopyPlace, Visibility};
 use crate::feedback::service;
 use crate::feedback::service::Asked;
 use crate::feedback::thread;
@@ -147,12 +147,10 @@ impl FeedbackColumn {
     /// and the comments for the readers in the text, each in the colour of who sees it.
     pub(super) fn mark_in_the_text(self) {
         let given = self.shown;
-        let members = Memo::new(move |_| {
-            given.with(|given| listed::given_among(given, FeedbackKind::Comment))
-        });
-        let readers = Memo::new(move |_| {
-            given.with(|given| listed::given_among(given, FeedbackKind::Remark))
-        });
+        let members =
+            Memo::new(move |_| given.with(|given| listed::given_among(given, Visibility::Members)));
+        let readers =
+            Memo::new(move |_| given.with(|given| listed::given_among(given, Visibility::Readers)));
         let not_done =
             Memo::new(move |_| members.with(|members| listed::done_among(members, false, false)));
         let done =

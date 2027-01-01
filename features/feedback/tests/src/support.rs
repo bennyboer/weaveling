@@ -77,7 +77,7 @@ pub async fn drafted(
         .post("/feedback")
         .json(&DraftFeedbackRequest {
             about,
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             comment,
         })
         .await;

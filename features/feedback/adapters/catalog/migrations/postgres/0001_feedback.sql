@@ -7,8 +7,8 @@ CREATE TABLE feedback (
     place_kind TEXT,
     place_id TEXT COLLATE "C",
     about TEXT NOT NULL,
-    -- 'comment', which the project sees, or 'remark', which the authors leave for every reader of a copy.
-    kind TEXT NOT NULL,
+    -- 'members', seen by the project, or 'readers', which the authors write for every reader of a copy.
+    visibility TEXT NOT NULL,
     -- NULL once the piece was erased, keeping its place without its words.
     comment TEXT,
     -- 'account', 'guest', 'local' or 'system'; the id is empty for local and the system, which have none.
@@ -31,11 +31,11 @@ CREATE INDEX feedback_firsts_by_giver ON feedback (project, written_by_kind, wri
     WHERE submitted_at IS NOT NULL AND subject_kind <> 'feedback';
 
 -- What is pending, counted without reading what is done, nor the replies, which are never pending,
--- nor the remarks, which are the authors' own.
+-- nor the comments for the readers, which are the authors' own.
 CREATE INDEX feedback_pending_by_place ON feedback (project, place_kind, place_id)
-    WHERE submitted_at IS NOT NULL AND NOT done AND kind = 'comment' AND subject_kind <> 'feedback';
+    WHERE submitted_at IS NOT NULL AND NOT done AND visibility = 'members' AND subject_kind <> 'feedback';
 CREATE INDEX feedback_pending_by_subject ON feedback (subject_kind, subject_id)
-    WHERE submitted_at IS NOT NULL AND NOT done AND kind = 'comment';
+    WHERE submitted_at IS NOT NULL AND NOT done AND visibility = 'members';
 
 -- Whoever gave feedback in a project, with their first piece submitted, so they are listed without reading all of it.
 CREATE TABLE givers (
@@ -106,7 +106,7 @@ CREATE TABLE pending_drafts (
     draft TEXT COLLATE "C" PRIMARY KEY,
     reading_copy TEXT COLLATE "C" NOT NULL,
     about TEXT NOT NULL,
-    kind TEXT NOT NULL,
+    visibility TEXT NOT NULL,
     comment TEXT NOT NULL,
     written_by_kind TEXT NOT NULL,
     written_by_id TEXT COLLATE "C" NOT NULL,

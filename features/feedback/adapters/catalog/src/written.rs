@@ -3,7 +3,7 @@
 use std::str::FromStr;
 
 use eventsourcing::{AccountId, Agent, GuestId};
-use feedback_core::{CatalogError, FeedbackId, FeedbackKind, ReadingCopyLink, Subject};
+use feedback_core::{CatalogError, FeedbackId, ReadingCopyLink, Subject, Visibility};
 use serde::{Deserialize, Serialize};
 use snapshots::Unreadable;
 
@@ -25,9 +25,9 @@ pub(crate) enum WrittenSubject {
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum WrittenKind {
-    Comment,
-    Remark,
+pub(crate) enum WrittenVisibility {
+    Members,
+    Readers,
 }
 
 pub(crate) fn written_agent(agent: &Agent) -> WrittenAgent {
@@ -62,17 +62,17 @@ pub(crate) fn read_subject(written: WrittenSubject) -> Result<Subject, Unreadabl
     }
 }
 
-pub(crate) fn written_kind(kind: FeedbackKind) -> WrittenKind {
-    match kind {
-        FeedbackKind::Comment => WrittenKind::Comment,
-        FeedbackKind::Remark => WrittenKind::Remark,
+pub(crate) fn written_visibility(visibility: Visibility) -> WrittenVisibility {
+    match visibility {
+        Visibility::Members => WrittenVisibility::Members,
+        Visibility::Readers => WrittenVisibility::Readers,
     }
 }
 
-pub(crate) fn read_kind(written: WrittenKind) -> FeedbackKind {
+pub(crate) fn read_visibility(written: WrittenVisibility) -> Visibility {
     match written {
-        WrittenKind::Comment => FeedbackKind::Comment,
-        WrittenKind::Remark => FeedbackKind::Remark,
+        WrittenVisibility::Members => Visibility::Members,
+        WrittenVisibility::Readers => Visibility::Readers,
     }
 }
 

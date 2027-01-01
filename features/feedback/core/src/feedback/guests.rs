@@ -9,7 +9,7 @@ use crate::feedback;
 use crate::feedback::{Asked, FeedbackCore, ListedFeedback, Page};
 use crate::id::FeedbackId;
 use crate::link::{ProjectLink, ReadingCopyLink};
-use crate::piece::FeedbackKind;
+use crate::piece::Visibility;
 
 impl FeedbackCore {
     /// Refuses unless a guest asks of the subjects they were let in to, or of the threads of their own pieces there, alone;
@@ -52,7 +52,7 @@ impl FeedbackCore {
         piece: &CataloguedFeedback,
         guest: &Agent,
     ) -> Result<bool, FeedbackError> {
-        if piece.kind != FeedbackKind::Remark || piece.is_draft() {
+        if piece.visibility != Visibility::Readers || piece.is_draft() {
             return Ok(false);
         }
 
@@ -101,12 +101,12 @@ impl FeedbackCore {
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
         let remarks: Vec<FeedbackId> = listed
             .iter()
-            .filter(|piece| piece.kind == FeedbackKind::Remark && !piece.is_draft())
+            .filter(|piece| piece.visibility == Visibility::Readers && !piece.is_draft())
             .map(|piece| piece.id)
             .collect();
         let seen = self.replies_seen_by_guest(remarks, guest).await?;
         for piece in &mut listed {
-            if piece.kind == FeedbackKind::Remark && !piece.is_draft() {
+            if piece.visibility == Visibility::Readers && !piece.is_draft() {
                 piece.replies = seen.get(&piece.id).copied().unwrap_or(0);
             }
         }

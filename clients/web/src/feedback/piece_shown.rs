@@ -5,7 +5,7 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html, view};
 use time::OffsetDateTime;
 
-use crate::feedback::model::{Feedback, FeedbackKind, ReadingCopyPlace};
+use crate::feedback::model::{Feedback, ReadingCopyPlace, Visibility};
 use crate::readings::model::Work;
 use crate::shared::browser::moment;
 use crate::shared::components::dialog;
@@ -24,10 +24,10 @@ pub(crate) enum SeenBy {
 
 impl SeenBy {
     pub(crate) fn of(piece: &Feedback) -> Self {
-        match (piece.kind, piece.by_a_guest && piece.by_you) {
-            (FeedbackKind::Remark, _) => Self::TheReaders,
-            (FeedbackKind::Comment, true) => Self::YouAndTheAuthors,
-            (FeedbackKind::Comment, false) => Self::TheMembers,
+        match (piece.visibility, piece.by_a_guest && piece.by_you) {
+            (Visibility::Readers, _) => Self::TheReaders,
+            (Visibility::Members, true) => Self::YouAndTheAuthors,
+            (Visibility::Members, false) => Self::TheMembers,
         }
     }
 

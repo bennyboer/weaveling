@@ -804,7 +804,7 @@ async fn feedback_is_drafted_and_submitted_only_while_its_copy_is_open() {
     let drafting = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: in_the_closing_copy(),
             comment: support::saying("Too late?"),
         })

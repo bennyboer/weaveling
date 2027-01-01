@@ -12,7 +12,7 @@ use crate::error::FeedbackError;
 use crate::feedback::{FeedbackCore, limit};
 use crate::id::{FeedbackId, SubmissionId};
 use crate::link::{ProjectLink, ReadingCopyLink};
-use crate::piece::{FeedbackKind, GuestGiver, SharedSubject, Submission, Watcher};
+use crate::piece::{GuestGiver, SharedSubject, Submission, Visibility, Watcher};
 use crate::watches::{WATCHES_KIND, Watches, WatchesCommand};
 
 impl FeedbackCore {
@@ -274,9 +274,9 @@ impl FeedbackCore {
                 );
             }
             if let Some(submission) = submissions.get_mut(&subject) {
-                match draft.kind {
-                    FeedbackKind::Comment => submission.comments += 1,
-                    FeedbackKind::Remark => submission.remarks += 1,
+                match draft.visibility {
+                    Visibility::Members => submission.comments += 1,
+                    Visibility::Readers => submission.remarks += 1,
                 }
             }
         }

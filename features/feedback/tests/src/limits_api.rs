@@ -4,7 +4,7 @@ use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
 use clock::TickingClock;
 use feedback_contract::{
-    AboutDTO, DraftFeedbackRequest, FeedbackDTO, FeedbackKindDTO, SubmitDraftsRequest, refused,
+    AboutDTO, DraftFeedbackRequest, FeedbackDTO, SubmitDraftsRequest, VisibilityDTO, refused,
 };
 use limits::Limit;
 use serde_json::Value;
@@ -39,7 +39,7 @@ async fn drafting(server: &TestServer, about: AboutDTO, saying: &str) -> TestRes
         .post("/feedback")
         .json(&DraftFeedbackRequest {
             about,
-            kind: FeedbackKindDTO::Comment,
+            visibility: VisibilityDTO::Members,
             comment: support::saying(saying),
         })
         .await

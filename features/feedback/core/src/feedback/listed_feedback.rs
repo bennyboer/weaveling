@@ -9,14 +9,14 @@ use crate::comment::{Comment, Mentioned};
 use crate::feedback::listing::Names;
 use crate::id::FeedbackId;
 use crate::link::ProjectLink;
-use crate::piece::FeedbackKind;
+use crate::piece::Visibility;
 
 /// A piece of feedback, as whoever may see it finds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListedFeedback {
     pub id: FeedbackId,
     pub about: About,
-    pub kind: FeedbackKind,
+    pub visibility: Visibility,
     /// What it says; none once it was erased, as its writer left.
     pub comment: Option<Comment>,
     /// When it was submitted; until then it is a draft, which only whoever wrote it sees.
@@ -80,7 +80,7 @@ impl ListedFeedback {
             replies: 0,
             id: draft.id,
             about: draft.about,
-            kind: draft.kind,
+            visibility: draft.visibility,
             comment: Some(draft.comment),
             submitted_at: None,
             edited: false,
@@ -122,7 +122,7 @@ impl ListedFeedback {
             replies: replies.get(&piece.id).copied().unwrap_or(0),
             id: piece.id,
             about: piece.about,
-            kind: piece.kind,
+            visibility: piece.visibility,
             comment: piece.comment,
             submitted_at: piece.submitted_at,
             edited: piece.edited,

@@ -4,7 +4,7 @@ use leptos::{IntoView, ev, html, view};
 
 use crate::feedback::column::FeedbackColumn;
 use crate::feedback::column::note;
-use crate::feedback::model::{Feedback, FeedbackKind};
+use crate::feedback::model::{Feedback, Visibility};
 use crate::shared::components::dialog;
 use crate::speech;
 
@@ -14,8 +14,11 @@ fn submitted_said(drafts: &[Feedback]) -> String {
 }
 
 /// How many of your drafts are seen by those the kind names once submitted.
-fn counted(drafts: &[Feedback], kind: FeedbackKind) -> usize {
-    drafts.iter().filter(|draft| draft.kind == kind).count()
+fn counted(drafts: &[Feedback], visibility: Visibility) -> usize {
+    drafts
+        .iter()
+        .filter(|draft| draft.visibility == visibility)
+        .count()
 }
 
 /// Your drafts in a dashed box, with the button that submits them all together.
@@ -47,7 +50,7 @@ pub(super) fn your_drafts(column: FeedbackColumn) -> impl IntoView {
                 .child(move || drafts.with(|drafts| submitted_said(drafts))),
             html::p().class("hint").child(move || {
                 speech::say(
-                    match drafts.with(|drafts| counted(drafts, FeedbackKind::Remark)) {
+                    match drafts.with(|drafts| counted(drafts, Visibility::Readers)) {
                         0 => "feedback-submit-hint",
                         _ => "feedback-submit-hint-readers",
                     },
@@ -71,8 +74,8 @@ fn submitting_asked(column: FeedbackColumn, asking: RwSignal<bool>) -> impl Into
         "submit-feedback",
         close,
         (
-            move || fate(drafts, FeedbackKind::Comment, "feedback-submit-fate"),
-            move || fate(drafts, FeedbackKind::Remark, "feedback-submit-fate-readers"),
+            move || fate(drafts, Visibility::Members, "feedback-submit-fate"),
+            move || fate(drafts, Visibility::Readers, "feedback-submit-fate-readers"),
             html::div().class("dialog-actions").child((
                 html::button()
                     .r#type("button")
@@ -94,10 +97,10 @@ fn submitting_asked(column: FeedbackColumn, asking: RwSignal<bool>) -> impl Into
 /// What becomes of your drafts seen by those the kind names, counted, where there are any.
 fn fate(
     drafts: Memo<Vec<Feedback>>,
-    kind: FeedbackKind,
+    visibility: Visibility,
     said: &'static str,
 ) -> Option<impl IntoView> {
-    let count = drafts.with(|drafts| counted(drafts, kind));
+    let count = drafts.with(|drafts| counted(drafts, visibility));
 
     (count > 0).then(|| html::p().child(speech::say_with(said, &[("count", count.into())])))
 }

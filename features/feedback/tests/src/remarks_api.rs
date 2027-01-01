@@ -2,7 +2,7 @@ use axum::http::StatusCode;
 use eventsourcing::{Agent, GuestId};
 use feedback_contract::{
     AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO,
-    FeedbackKindDTO, MentionedDTO, refused,
+    MentionedDTO, VisibilityDTO, refused,
 };
 use feedback_core::KnownProjectGuestLink;
 use guests_support::{HearsGuestAccess, Subject};
@@ -20,7 +20,7 @@ async fn remarked(
     server
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: FeedbackKindDTO::Remark,
+            visibility: VisibilityDTO::Readers,
             about,
             comment: support::saying(said),
         })
@@ -43,20 +43,20 @@ async fn an_author_drafts_a_remark_and_submits_it_with_their_comments_each_kept_
         .assert_status_ok();
 
     // then: the remark was drafted as one, the comment as a comment
-    assert_eq!(remark.kind, FeedbackKindDTO::Remark);
+    assert_eq!(remark.visibility, VisibilityDTO::Readers);
     assert!(remark.draft);
-    assert_eq!(comment.kind, FeedbackKindDTO::Comment);
+    assert_eq!(comment.visibility, VisibilityDTO::Members);
     // and: both are given, each still what it is
     let given = support::on_the_copy(&otto).await;
-    let kinds: Vec<(String, FeedbackKindDTO, bool)> = given
+    let kinds: Vec<(String, VisibilityDTO, bool)> = given
         .iter()
-        .map(|piece| (piece.id.clone(), piece.kind, piece.draft))
+        .map(|piece| (piece.id.clone(), piece.visibility, piece.draft))
         .collect();
     assert_eq!(
         kinds,
         vec![
-            (remark.id, FeedbackKindDTO::Remark, false),
-            (comment.id, FeedbackKindDTO::Comment, false),
+            (remark.id, VisibilityDTO::Readers, false),
+            (comment.id, VisibilityDTO::Members, false),
         ]
     );
     // and: the copy counts both as given, and only the comment as left to do
@@ -177,7 +177,7 @@ async fn replied(
             about: AboutDTO::Feedback {
                 feedback: to.to_owned(),
             },
-            kind: FeedbackKindDTO::Comment,
+            visibility: VisibilityDTO::Members,
             comment,
         })
         .await;
@@ -251,18 +251,18 @@ async fn a_guest_reads_the_authors_remarks_on_their_copy_beside_their_own_feedba
         .assert_status_ok();
 
     // when: she reads the feedback on the copy
-    let seen: Vec<(String, FeedbackKindDTO)> = support::on_the_copy(&priya)
+    let seen: Vec<(String, VisibilityDTO)> = support::on_the_copy(&priya)
         .await
         .into_iter()
-        .map(|piece| (piece.id, piece.kind))
+        .map(|piece| (piece.id, piece.visibility))
         .collect();
 
     // then: she finds the remark given and her own comment, neither ada's comment nor the remark drafted
     assert_eq!(
         seen,
         vec![
-            (remark.id, FeedbackKindDTO::Remark),
-            (hers.id, FeedbackKindDTO::Comment),
+            (remark.id, VisibilityDTO::Readers),
+            (hers.id, VisibilityDTO::Members),
         ]
     );
 }

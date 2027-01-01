@@ -5,8 +5,8 @@ use axum_test::TestServer;
 use clock::TickingClock;
 use eventsourcing::{Agent, AggregateId, EventStore, Version};
 use feedback_contract::{
-    AboutDTO, DraftFeedbackRequest, FeedbackDTO, FeedbackKindDTO, ReadingCopyPlaceDTO,
-    SubmitDraftsRequest, refused,
+    AboutDTO, DraftFeedbackRequest, FeedbackDTO, ReadingCopyPlaceDTO, SubmitDraftsRequest,
+    VisibilityDTO, refused,
 };
 use feedback_core::{KIND, ReadingCopyLink};
 use readings_contract::MADE;
@@ -23,12 +23,12 @@ const JUST_MADE: &str = "copy_just_made";
 async fn drafting_on(
     server: &TestServer,
     copy: &str,
-    kind: FeedbackKindDTO,
+    visibility: VisibilityDTO,
 ) -> axum_test::TestResponse {
     server
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind,
+            visibility,
             about: AboutDTO::ReadingCopy {
                 reading_copy: copy.to_owned(),
                 place: ReadingCopyPlaceDTO::Whole,
@@ -40,7 +40,7 @@ async fn drafting_on(
 
 /// A comment begun on the whole of the copy just made.
 async fn drafted(server: &TestServer) -> FeedbackDTO {
-    let drafted = drafting_on(server, JUST_MADE, FeedbackKindDTO::Comment).await;
+    let drafted = drafting_on(server, JUST_MADE, VisibilityDTO::Members).await;
     drafted.assert_status(StatusCode::CREATED);
 
     drafted.json::<FeedbackDTO>()
@@ -174,7 +174,7 @@ async fn a_draft_waiting_on_a_copy_it_does_not_fit_is_dropped_once_the_copy_is_h
     let zed = support::as_(&feedback, "account_zed");
     let bea = support::as_(&feedback, "account_bea");
     let by_zed = drafted(&zed).await;
-    let by_bea = drafting_on(&bea, JUST_MADE, FeedbackKindDTO::Remark).await;
+    let by_bea = drafting_on(&bea, JUST_MADE, VisibilityDTO::Readers).await;
     by_bea.assert_status(StatusCode::CREATED);
     let by_bea = by_bea.json::<FeedbackDTO>();
 
@@ -252,7 +252,7 @@ async fn a_draft_on_a_copy_deleted_or_by_a_guest_on_one_not_heard_of_is_refused(
     let by_ada = drafting_on(
         &support::as_(&feedback, "account_ada"),
         JUST_MADE,
-        FeedbackKindDTO::Comment,
+        VisibilityDTO::Members,
     )
     .await;
 
@@ -264,7 +264,7 @@ async fn a_draft_on_a_copy_deleted_or_by_a_guest_on_one_not_heard_of_is_refused(
     let by_priya = drafting_on(
         &support::as_guest(&feedback, "guest_priya"),
         "copy_unheard",
-        FeedbackKindDTO::Comment,
+        VisibilityDTO::Members,
     )
     .await;
 

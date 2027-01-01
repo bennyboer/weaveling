@@ -1,4 +1,4 @@
-use crate::feedback::model::{Feedback, FeedbackId, FeedbackKind};
+use crate::feedback::model::{Feedback, FeedbackId, Visibility};
 use crate::feedback::piece_shown::SeenBy;
 
 /// Your drafts among the feedback held.
@@ -29,10 +29,10 @@ pub(super) fn seen_by_among(pieces: &[Feedback], seen: Option<SeenBy>) -> Vec<Fe
 }
 
 /// The pieces of a kind submitted among the feedback held, done or not.
-pub(super) fn given_among(feedback: &[Feedback], kind: FeedbackKind) -> Vec<Feedback> {
+pub(super) fn given_among(feedback: &[Feedback], visibility: Visibility) -> Vec<Feedback> {
     feedback
         .iter()
-        .filter(|piece| !piece.draft && piece.kind == kind)
+        .filter(|piece| !piece.draft && piece.visibility == visibility)
         .cloned()
         .collect()
 }
@@ -49,7 +49,7 @@ pub(super) fn done_among(pieces: &[Feedback], done: bool, as_a_guest: bool) -> V
 /// Whether a piece shows as done to whoever looks at it.
 /// A guest never finds a comment for the readers done, as marking it done is the members' own business.
 pub(super) fn done_as_seen(piece: &Feedback, as_a_guest: bool) -> bool {
-    piece.done && !(as_a_guest && piece.kind == FeedbackKind::Remark)
+    piece.done && !(as_a_guest && piece.visibility == Visibility::Readers)
 }
 
 pub(super) fn ids_of(pieces: &[Feedback]) -> Vec<FeedbackId> {

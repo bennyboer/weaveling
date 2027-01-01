@@ -10,7 +10,7 @@ use crate::feedback::column;
 use crate::feedback::column::Commenting;
 use crate::feedback::composer;
 use crate::feedback::composer::Composing;
-use crate::feedback::model::{About, CommentBlock, FeedbackKind, ReadingCopyPlace};
+use crate::feedback::model::{About, CommentBlock, ReadingCopyPlace, Visibility};
 use crate::feedback::service as feedback;
 use crate::projects::model::ProjectId;
 use crate::readings::model::{Text, Work};
@@ -76,7 +76,7 @@ struct NewCopy {
     deleted_on: Option<OffsetDateTime>,
     place: StoredValue<ReadingCopyPlace>,
     seen: StoredValue<Option<Text>>,
-    kind: RwSignal<FeedbackKind>,
+    visibility: RwSignal<Visibility>,
 }
 
 impl NewCopy {
@@ -107,7 +107,7 @@ impl NewCopy {
             deleted_on,
             place: StoredValue::new(place),
             seen: StoredValue::new(seen),
-            kind: RwSignal::new(FeedbackKind::Comment),
+            visibility: RwSignal::new(Visibility::Members),
         }
     }
 
@@ -120,7 +120,7 @@ impl NewCopy {
             deleted_on: self.deleted_on,
             place: self.place.get_value(),
             seen: self.seen.get_value(),
-            kind: self.kind.get_untracked(),
+            visibility: self.visibility.get_untracked(),
             comment,
         }
     }
@@ -200,7 +200,7 @@ impl CopyForFeedback {
                     self.commenting
                         .may_write_for_the_readers()
                         .get()
-                        .then(|| crate::feedback::seen_by::chosen(self.new_copy.kind))
+                        .then(|| crate::feedback::seen_by::chosen(self.new_copy.visibility))
                 },
                 composer::composer(Composing {
                     held: Vec::new(),
@@ -262,7 +262,7 @@ struct Asked {
     deleted_on: Option<OffsetDateTime>,
     place: ReadingCopyPlace,
     seen: Option<Text>,
-    kind: FeedbackKind,
+    visibility: Visibility,
     comment: Vec<CommentBlock>,
 }
 
@@ -290,7 +290,7 @@ async fn drafted_in_a_new_copy(asked: Asked) -> Result<(ReadingCopyId, bool), Ap
         reading_copy: made.id.clone(),
         place,
     };
-    let drafted = feedback::draft(&about, asked.kind, &asked.comment).await?;
+    let drafted = feedback::draft(&about, asked.visibility, &asked.comment).await?;
     feedback::until_listed_among_your_drafts(&made.id, &drafted.id).await;
 
     Ok((made.id, moved))

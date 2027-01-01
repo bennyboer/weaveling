@@ -62,7 +62,7 @@ async fn drafting(server: &TestServer, comment: Vec<CommentBlockDTO>) -> TestRes
     server
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: support::a_passage(),
             comment,
         })
@@ -204,7 +204,7 @@ async fn nobody_outside_the_project_is_mentioned_in_a_draft_a_change_or_a_reply(
     let in_a_reply = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: AboutDTO::Feedback {
                 feedback: given.id.clone(),
             },
@@ -495,7 +495,7 @@ async fn whoever_is_offered_on_a_copy_is_mentioned_there_by_name_and_nobody_else
     let replying = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
+            visibility: feedback_contract::VisibilityDTO::Members,
             about: AboutDTO::Feedback { feedback: thread },
             comment: mentioning_a_guest("guest_priya", " see?"),
         })

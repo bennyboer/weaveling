@@ -1,7 +1,7 @@
 use eventsourcing::{AccountId, Agent};
 use feedback_core::{
-    About, CatalogError, Comment, CommentBlock, CommentRun, FeedbackId, FeedbackKind, PendingDraft,
-    PendingDraftCatalog, ReadingCopyLink, ReadingCopyPlace,
+    About, CatalogError, Comment, CommentBlock, CommentRun, FeedbackId, PendingDraft,
+    PendingDraftCatalog, ReadingCopyLink, ReadingCopyPlace, Visibility,
 };
 use time::OffsetDateTime;
 use transactions::Tried;
@@ -44,7 +44,7 @@ fn a_draft_on(copy: &str, begun: i64) -> PendingDraft {
             reading_copy: ReadingCopyLink::from(copy),
             place: ReadingCopyPlace::Whole,
         },
-        kind: FeedbackKind::Comment,
+        visibility: Visibility::Members,
         comment: Comment::new(vec![CommentBlock::Paragraph(vec![CommentRun::Text {
             text: "Slow.".to_owned(),
             emphasis: false,

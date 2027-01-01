@@ -13,13 +13,13 @@ use std::collections::HashMap;
 
 use feedback_contract::{
     AboutDTO, AskedDTO, COUNTED_AT_ONCE, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO,
-    FeedbackKindDTO, ListedGiverDTO, MentionableDTO, PendingDTO, RewriteFeedbackRequest,
-    SubjectDTO, SubmitDraftsRequest,
+    ListedGiverDTO, MentionableDTO, PendingDTO, RewriteFeedbackRequest, SubjectDTO,
+    SubmitDraftsRequest, VisibilityDTO,
 };
 
 use crate::feedback::mentioning::Someone;
 use crate::feedback::model::{
-    About, CommentBlock, Feedback, FeedbackCount, FeedbackId, FeedbackKind, Giver, Pending,
+    About, CommentBlock, Feedback, FeedbackCount, FeedbackId, Giver, Pending, Visibility,
 };
 use crate::projects::model::ProjectId;
 use crate::readings::reading_copies::ReadingCopyId;
@@ -248,14 +248,14 @@ pub async fn until_listed_among_your_drafts(copy: &ReadingCopyId, draft: &Feedba
 /// Starts a draft of a comment or of a remark, which only you see until you submit it.
 pub async fn draft(
     about: &About,
-    kind: FeedbackKind,
+    visibility: Visibility,
     comment: &[CommentBlock],
 ) -> Result<Feedback, ApiError> {
     let payload = DraftFeedbackRequest {
         about: crate::feedback::model::to_about_dto(about),
-        kind: match kind {
-            FeedbackKind::Comment => FeedbackKindDTO::Comment,
-            FeedbackKind::Remark => FeedbackKindDTO::Remark,
+        visibility: match visibility {
+            Visibility::Members => VisibilityDTO::Members,
+            Visibility::Readers => VisibilityDTO::Readers,
         },
         comment: comment
             .iter()

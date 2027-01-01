@@ -68,7 +68,7 @@ fn a_drafting(about: About) -> FeedbackCommand {
     FeedbackCommand::Draft {
         project: ProjectLink::from("project_loom"),
         about,
-        kind: FeedbackKind::Comment,
+        visibility: Visibility::Members,
         comment: saying("Which boats?"),
     }
 }

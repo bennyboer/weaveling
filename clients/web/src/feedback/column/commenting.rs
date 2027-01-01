@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use leptos::prelude::*;
 
 use crate::feedback::column::FEEDBACK;
-use crate::feedback::model::{About, Feedback, FeedbackId, FeedbackKind, ReadingCopyPlace};
+use crate::feedback::model::{About, Feedback, FeedbackId, ReadingCopyPlace, Visibility};
 use crate::outline::model::SectionId;
 use crate::readings;
 use crate::readings::model::Work;
@@ -144,7 +144,7 @@ impl Commenting {
 
 /// Whether a piece is a comment given and not done yet, which is what is counted as left to do.
 fn left_to_do(piece: &Feedback) -> bool {
-    !piece.draft && !piece.done && piece.kind == FeedbackKind::Comment
+    !piece.draft && !piece.done && piece.visibility == Visibility::Members
 }
 
 /// Brings a piece of feedback in the column into sight and makes it pulse a moment, as places in the text do.
