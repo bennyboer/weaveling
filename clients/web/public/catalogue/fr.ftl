@@ -506,6 +506,7 @@ comments-seen-by-you-and-the-authors = Vous et les auteurs
 comments-seen-by-only-me = Moi seul
 comments-seen-by-readers-hint = Une fois envoyé, tous les lecteurs de cette copie le voient, invités compris. Ils peuvent y répondre.
 comments-seen-by-only-me-hint = Vous seul le voyez, même une fois envoyé.
+comments-seen-by-held = Quelqu’un d’autre a répondu, donc qui le voit ne change plus.
 comments-your-comment = Votre commentaire
 comments-your-comment-placeholder = Qu’en pensez-vous ?
 comments-save-draft = Enregistrer le brouillon

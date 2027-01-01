@@ -45,6 +45,14 @@ pub enum Visibility {
 }
 
 /// What a comment is, as the comments tells it.
+pub fn to_visibility_dto(visibility: Visibility) -> VisibilityDTO {
+    match visibility {
+        Visibility::Members => VisibilityDTO::Members,
+        Visibility::Readers => VisibilityDTO::Readers,
+        Visibility::Private => VisibilityDTO::Private,
+    }
+}
+
 pub fn to_visibility(dto: VisibilityDTO) -> Visibility {
     match dto {
         VisibilityDTO::Members => Visibility::Members,
@@ -175,6 +183,8 @@ pub struct Comment {
     pub replies: u32,
     /// Whether its words were erased as its writer left; it keeps its place, saying nothing.
     pub erased: bool,
+    /// Whether anyone but its writer replied to it, so who sees it stays as it is.
+    pub replied_to_by_others: bool,
 }
 
 /// A reply on a comment given, its root, sent at once; threads on a reading copy are flat.
@@ -248,6 +258,7 @@ pub fn to_comment(dto: CommentDTO) -> Result<Comment, ApiError> {
         done: dto.done,
         replies: dto.replies,
         erased: dto.erased,
+        replied_to_by_others: dto.replied_to_by_others,
     })
 }
 

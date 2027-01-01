@@ -30,6 +30,7 @@ struct Note {
     deleting: Action<(), ()>,
     rewriting: Action<Vec<CommentBlock>, ()>,
     marking_done: Action<bool, ()>,
+    changing_visibility: Action<Visibility, ()>,
     /// Whether it shows as done: at once when marked, back as it was if marking failed.
     shown_done: RwSignal<bool>,
     /// Whether it is leaving its list, once marked done or not done, before it moves to the other.
@@ -63,6 +64,16 @@ impl Note {
                 async move {
                     match service::rewrite(&id, &comment).await {
                         Ok(rewritten) => column.rewritten(rewritten),
+                        Err(failure) => column.refused(failure),
+                    }
+                }
+            }),
+            changing_visibility: Action::new_local(move |visibility: &Visibility| {
+                let (id, visibility) = (id(), *visibility);
+
+                async move {
+                    match service::change_visibility(&id, visibility).await {
+                        Ok(changed) => column.replaced(changed),
                         Err(failure) => column.refused(failure),
                     }
                 }
@@ -167,6 +178,7 @@ impl Note {
             said,
             html::div().class("note-foot").child((
                 self.yours().then(|| self.your_actions()),
+                self.seen_by_changed(),
                 (self.given() && !self.yours()).then_some(move || {
                     self.column.allowed.deleting.get().then(|| {
                         html::div()
@@ -204,6 +216,20 @@ impl Note {
                     .into_any(),
             },
         ))
+    }
+
+    /// Who sees a piece of yours, changed in place by a member; a guest's is always seen by them and the members.
+    fn seen_by_changed(self) -> Option<impl IntoView> {
+        (self.yours() && self.column.allowed.seeing_others).then(|| {
+            self.piece.with_value(|piece| {
+                crate::comments::seen_by::changed(
+                    piece.visibility,
+                    self.column.writing_for_the_readers,
+                    piece.replied_to_by_others,
+                    self.changing_visibility,
+                )
+            })
+        })
     }
 
     fn deleting_given(self) -> impl IntoView {

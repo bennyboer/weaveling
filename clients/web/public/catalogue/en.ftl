@@ -506,6 +506,7 @@ comments-seen-by-you-and-the-authors = You and the authors
 comments-seen-by-only-me = Only me
 comments-seen-by-readers-hint = Every reader of this copy sees it once submitted, guests too. They may reply to it.
 comments-seen-by-only-me-hint = Only you see it, even once submitted.
+comments-seen-by-held = Someone else replied, so who sees it stays as it is.
 comments-your-comment = Your comment
 comments-your-comment-placeholder = What do you think?
 comments-save-draft = Save the draft

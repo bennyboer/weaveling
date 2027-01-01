@@ -12,9 +12,9 @@ pub use watched::{watch, watched_among, watching};
 use std::collections::HashMap;
 
 use comments_contract::{
-    AboutDTO, AskedDTO, COUNTED_AT_ONCE, CommentCountDTO, CommentDTO, DraftCommentRequest,
-    ListedGiverDTO, MentionableDTO, PendingDTO, RewriteCommentRequest, SubjectDTO,
-    SubmitDraftsRequest, VisibilityDTO,
+    AboutDTO, AskedDTO, COUNTED_AT_ONCE, ChangeVisibilityRequest, CommentCountDTO, CommentDTO,
+    DraftCommentRequest, ListedGiverDTO, MentionableDTO, PendingDTO, RewriteCommentRequest,
+    SubjectDTO, SubmitDraftsRequest,
 };
 
 use crate::comments::mentioning::Someone;
@@ -251,11 +251,7 @@ pub async fn draft(
 ) -> Result<Comment, ApiError> {
     let payload = DraftCommentRequest {
         about: crate::comments::model::to_about_dto(about),
-        visibility: match visibility {
-            Visibility::Members => VisibilityDTO::Members,
-            Visibility::Readers => VisibilityDTO::Readers,
-            Visibility::Private => VisibilityDTO::Private,
-        },
+        visibility: crate::comments::model::to_visibility_dto(visibility),
         text: text
             .iter()
             .map(crate::comments::model::to_comment_block_dto)
@@ -283,6 +279,24 @@ pub async fn rewrite(comment: &CommentId, text: &[CommentBlock]) -> Result<Comme
     let rewritten: CommentDTO = http::parsed(response, SUBJECT).await?;
 
     crate::comments::model::to_comment(rewritten)
+}
+
+/// Changes who sees a comment of yours, as long as nobody else replied to it.
+pub async fn change_visibility(
+    comment: &CommentId,
+    visibility: Visibility,
+) -> Result<Comment, ApiError> {
+    let payload = ChangeVisibilityRequest {
+        visibility: crate::comments::model::to_visibility_dto(visibility),
+    };
+    let response = http::sent_with(
+        Request::put(&format!("{COMMENTS}/{comment}/visibility")),
+        &payload,
+    )
+    .await?;
+    let changed: CommentDTO = http::parsed(response, SUBJECT).await?;
+
+    crate::comments::model::to_comment(changed)
 }
 
 /// Marks a comment given as done, or not done again.

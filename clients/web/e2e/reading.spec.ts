@@ -3550,6 +3550,65 @@ test("a member comments on a passage for themselves alone, chosen in the new dra
   await expect(given).toContainText("Check the tides.");
 });
 
+test("its writer changes who sees a comment given, either way, until someone else replied", async ({
+  page,
+}) => {
+  // given: a comment given on a copy, seen by the members
+  await aCopyOfAWorkWritten(page, "ReadingSeenByChanged");
+  const copy = new URL(page.url()).pathname.split("/").pop()!;
+  await aDraftOn(page, { kind: "whole" }, "Check the tides.");
+  const submitted = await draftsSubmitted(page, copy);
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+  const [given] = (await submitted.json()) as { id: string; visibility: string }[];
+  // and: the server answering a change of who sees it, as it does not know it yet
+  const asked: string[] = [];
+  await page.route(
+    (url) => url.pathname === `/api/comments/${given.id}/visibility`,
+    (route) => {
+      const { visibility } = route.request().postDataJSON();
+      asked.push(visibility);
+      return route.fulfill({ json: { ...given, visibility } });
+    },
+  );
+  await page.reload();
+  await commentsOpened(page);
+  const note = commentsColumn(page)
+    .getByRole("region", { name: "Comments given" })
+    .locator(".note");
+  const seenBy = note.getByRole("combobox", { name: "Seen by" });
+
+  // then: its writer finds who sees it, offered every way a new draft offers
+  await expect(seenBy.locator("option")).toHaveText(["The members", "The readers", "Only me"]);
+  await expect(seenBy).toHaveValue("members");
+
+  // when: only me is chosen
+  await seenBy.selectOption({ label: "Only me" });
+
+  // then: it is asked for, and the comment is seen only by its writer, grey and dashed
+  await expect.poll(() => asked).toEqual(["private"]);
+  await expect(note).toHaveClass(/only-me/);
+  await expect(note.locator(".seen-mark")).toHaveText("Only me");
+
+  // when: someone else replied to it
+  await page.route(
+    (url) => url.pathname === "/api/comments/on",
+    async (route) => {
+      const response = await route.fetch();
+      const listed = (await response.json()) as object[];
+      return route.fulfill({
+        response,
+        json: listed.map((piece) => ({ ...piece, replied_to_by_others: true })),
+      });
+    },
+  );
+  await page.reload();
+  await commentsOpened(page);
+
+  // then: who sees it stays as it is, and says why
+  await expect(seenBy).toBeDisabled();
+  await expect(note).toContainText("Someone else replied, so who sees it stays as it is.");
+});
+
 test("an author comments on the whole copy for the readers, kept as seen by the readers", async ({
   page,
 }) => {
@@ -3790,7 +3849,7 @@ test("the comments are narrowed to those seen by the readers, by the members or 
     page.evaluate((name) => CSS.highlights.get(name)?.size ?? 0, name);
 
   // then: the column's head offers who the comments are seen by, anyone at first
-  const seenBy = page.getByRole("combobox", { name: /^Seen by/ });
+  const seenBy = page.getByRole("combobox", { name: /^Seen by/ }).first();
   await expect(seenBy.locator("option")).toHaveText(["Anyone", "The readers", "The members", "Only me"]);
   await expect(seenBy).toHaveValue("");
   const given_ = commentsColumn(page).getByRole("region", { name: "Comments given" });

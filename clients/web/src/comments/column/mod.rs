@@ -69,7 +69,7 @@ pub struct CommentsColumn {
     work: RwSignal<Option<Work>>,
     drawer: Drawer,
     allowed: Allowed,
-    writing_for_the_readers: Signal<bool>,
+    pub(super) writing_for_the_readers: Signal<bool>,
     /// The project a piece's own page lies in; none where the column leads into no project.
     project: StoredValue<Option<String>>,
     /// A piece asked to be shown in the column, as from its mark in the text: the list holding it shows it.

@@ -1427,6 +1427,18 @@ body.focused {
   }
 }
 
+.seen-by-change {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+
+  .hint {
+    margin: 0;
+    font: 400 0.75rem/1.4 var(--reading);
+    color: var(--muted);
+  }
+}
+
 /* Who sees a comment, in its colour: teal for the readers, amber for the members, grey and dashed for only me. */
 .seen-mark {
   --seen: var(--accent);

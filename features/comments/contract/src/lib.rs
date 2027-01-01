@@ -444,6 +444,9 @@ pub struct CommentDTO {
     /// it keeps its place, so the replies on it still read, but says nothing and names nobody.
     #[serde(default, skip_serializing_if = "is_unset")]
     pub erased: bool,
+    /// Whether anyone but its writer replied to it, so who sees it stays as it is.
+    #[serde(default, skip_serializing_if = "is_unset")]
+    pub replied_to_by_others: bool,
 }
 
 fn is_none_replied(replies: &u32) -> bool {
@@ -550,6 +553,12 @@ pub struct SubmitDraftsRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct RewriteCommentRequest {
     pub text: Vec<CommentBlockDTO>,
+}
+
+/// Who is to see a comment from now on, as its writer changes it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ChangeVisibilityRequest {
+    pub visibility: VisibilityDTO,
 }
 
 pub mod refused {

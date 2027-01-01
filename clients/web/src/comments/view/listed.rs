@@ -213,6 +213,7 @@ mod tests {
             done: false,
             replies: 0,
             erased: false,
+            replied_to_by_others: false,
         }
     }
 
