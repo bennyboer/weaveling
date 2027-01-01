@@ -172,17 +172,18 @@ fn section_around(event: &FocusEvent) -> Option<SectionId> {
 fn work(desk: WritingDesk) -> impl IntoView {
     let ends_in_a_scene = Memo::new(move |_| desk.structure.ends_in_a_scene());
     let begun = Memo::new(move |_| desk.structure.last_section().is_some());
+    let at_the_edges = move || begun.get() && desk.walk.shown().get().is_none();
 
     view! {
-        {move || begun.get().then(|| menus::work_edge(Edge::Start, desk))}
+        {move || at_the_edges().then(|| menus::work_edge(Edge::Start, desk))}
         <For
-            each=move || desk.structure.sections()
+            each=move || desk.structure.sections_shown(desk.walk.shown().get().as_ref())
             key=|(_, section)| section.section.clone()
             let:((_, section))
         >
             {section_in_flow(section, desk)}
         </For>
-        {move || (begun.get() && !ends_in_a_scene.get()).then(|| menus::work_edge(Edge::End, desk))}
+        {move || (at_the_edges() && !ends_in_a_scene.get()).then(|| menus::work_edge(Edge::End, desk))}
     }
 }
 

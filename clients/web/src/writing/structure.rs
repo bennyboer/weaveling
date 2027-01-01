@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::future::Future;
 
 use leptos::prelude::*;
@@ -171,6 +172,20 @@ impl Structure {
                 .collect()
         })
         .unwrap_or_default()
+    }
+
+    /// Each section shown with how deep it is nested, in reading order:
+    /// all of them, or the section shown and every section inside it.
+    pub fn sections_shown(self, shown: Option<&SectionId>) -> Vec<(usize, Section)> {
+        let Some(shown) = shown else {
+            return self.sections();
+        };
+        let within: HashSet<SectionId> = self.sections_within(shown).into_iter().collect();
+
+        self.sections()
+            .into_iter()
+            .filter(|(_, section)| within.contains(&section.section))
+            .collect()
     }
 
     pub fn scenes_of(self, section: &SectionId) -> Vec<SceneId> {

@@ -2,7 +2,7 @@ import { test, expect, type Page } from "./support/test";
 
 import { aNewProject, openTheBoard } from "./support/shell";
 import { aWorkShaped } from "./support/work";
-import { openTheWritingView } from "./support/writing";
+import { flow, openTheWritingView } from "./support/writing";
 
 const path = (page: Page) => page.getByRole("navigation", { name: "Path" });
 
@@ -12,6 +12,14 @@ const sections = (page: Page) =>
   path(page)
     .getByRole("navigation", { name: "Section shown" })
     .getByRole("link");
+
+const headings = (page: Page) => flow(page).getByRole("heading");
+
+async function show(page: Page, named: string) {
+  await sectionShown(page).click();
+  await sections(page).filter({ hasText: named }).click();
+  await expect(sectionShown(page)).toHaveText(named);
+}
 
 async function aTrilogyInTheWritingView(page: Page) {
   await aNewProject(page, "Trilogy");
@@ -98,4 +106,28 @@ test("the writing view opens again on the section last picked in this browser", 
   // then: the whole work is shown, and the address names no section
   await expect(page).toHaveURL(/\/write$/);
   await expect(sectionShown(page)).toHaveText("The whole work");
+});
+
+test("the writing view shows only the section picked, with everything inside it", async ({
+  page,
+}) => {
+  // given: a work of two books, the first with a chapter, open in the writing view
+  await aTrilogyInTheWritingView(page);
+  // then: every section is in the text
+  await expect(headings(page)).toHaveText(["Book 1", "Chapter One", "Book 2"]);
+
+  // when: the first book is picked
+  await show(page, "Book 1");
+  // then: the text shows the first book and its chapter, and not the second book
+  await expect(headings(page)).toHaveText(["Book 1", "Chapter One"]);
+
+  // when: the second book is picked
+  await show(page, "Book 2");
+  // then: the text shows the second book alone
+  await expect(headings(page)).toHaveText(["Book 2"]);
+
+  // when: the whole work is picked again
+  await show(page, "The whole work");
+  // then: every section is in the text again
+  await expect(headings(page)).toHaveText(["Book 1", "Chapter One", "Book 2"]);
 });

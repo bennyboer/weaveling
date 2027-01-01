@@ -10,6 +10,8 @@ use crate::shared::components::disclosure::Disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
+use crate::writing::side::Side;
+use crate::writing::structure::Structure;
 
 /// The name of the section shown in the writing view's address, as in `…/write?section=…`.
 const IN_THE_ADDRESS: &str = "section";
@@ -61,6 +63,19 @@ pub fn picked() -> Memo<Option<SectionId>> {
     let query = hooks::use_query_map();
 
     Memo::new(move |_| query.read().get(IN_THE_ADDRESS).map(SectionId::from))
+}
+
+/// The section the writing view shows alone: the one picked in the address, while the work holds it.
+/// The loose side shows no section.
+pub fn shown_in(structure: Structure, side: Side) -> Memo<Option<SectionId>> {
+    let picked = crate::writing::section_shown::picked();
+
+    Memo::new(move |_| match side {
+        Side::Loose => None,
+        Side::Work => picked
+            .get()
+            .filter(|section| !structure.sections_within(section).is_empty()),
+    })
 }
 
 /// Where the writing view of a project shows the given section, or the whole work.

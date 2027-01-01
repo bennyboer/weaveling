@@ -55,6 +55,7 @@ pub struct WalkedThrough {
 #[derive(Clone, Copy)]
 pub struct Walk {
     structure: Structure,
+    shown: Memo<Option<SectionId>>,
     editors: Editors,
     lines: StoredValue<HashMap<Stop, HtmlElement>, LocalStorage>,
     awaited: StoredValue<Option<Stop>>,
@@ -77,6 +78,7 @@ impl Walk {
 
         Self {
             structure,
+            shown: crate::writing::section_shown::shown_in(structure, side),
             side,
             loose,
             editors,
@@ -86,6 +88,11 @@ impl Walk {
             arriving: StoredValue::new(None),
             viewport,
         }
+    }
+
+    /// The section the walk keeps to and the view shows alone, or none while the whole work is shown.
+    pub fn shown(self) -> Memo<Option<SectionId>> {
+        self.shown
     }
 
     pub fn editor_ready(self, scene: &SceneId, editor: &ProseEditor) {
@@ -159,9 +166,13 @@ impl Walk {
 
     fn reading_order(self) -> Vec<Stop> {
         match self.side {
-            Side::Work => {
-                untrack(|| self.structure.read(stops_in_reading_order)).unwrap_or_default()
-            }
+            Side::Work => untrack(|| {
+                let shown = self.shown.get();
+
+                self.structure
+                    .read(|work| crate::writing::walk::stops_shown(work, shown.as_ref()))
+            })
+            .unwrap_or_default(),
             Side::Loose => self
                 .loose
                 .in_order_untracked()
@@ -238,14 +249,31 @@ pub fn stops_in_reading_order(outline: &Outline) -> Vec<Stop> {
         .sections
         .reading_order()
         .into_iter()
-        .flat_map(|(_, section)| {
-            let scenes = outline.scenes_of(section);
-            let opening = scenes.is_empty().then(|| Stop::Opening(section.clone()));
+        .flat_map(|(_, section)| crate::writing::walk::stops_of(outline, section))
+        .collect()
+}
 
-            std::iter::once(Stop::Heading(section.clone()))
-                .chain(scenes.into_iter().map(Stop::Scene))
-                .chain(opening)
-        })
+/// The stops of the section shown and of every section inside it, in reading order;
+/// every stop while the whole work is shown.
+fn stops_shown(outline: &Outline, shown: Option<&SectionId>) -> Vec<Stop> {
+    match shown {
+        None => crate::writing::walk::stops_in_reading_order(outline),
+        Some(shown) => outline
+            .sections
+            .within(shown)
+            .into_iter()
+            .flat_map(|section| crate::writing::walk::stops_of(outline, section))
+            .collect(),
+    }
+}
+
+fn stops_of(outline: &Outline, section: &SectionId) -> Vec<Stop> {
+    let scenes = outline.scenes_of(section);
+    let opening = scenes.is_empty().then(|| Stop::Opening(section.clone()));
+
+    std::iter::once(Stop::Heading(section.clone()))
+        .chain(scenes.into_iter().map(Stop::Scene))
+        .chain(opening)
         .collect()
 }
 
@@ -341,5 +369,31 @@ mod tests {
         // and: nothing lies before the first stop or after the last
         assert_eq!(neighbour(&read, &heading("part_1"), Towards::Before), None);
         assert_eq!(neighbour(&read, &opening("part_2"), Towards::After), None);
+    }
+
+    #[test]
+    fn the_cursor_walks_only_within_the_section_shown() {
+        // given: the stops while the first part is shown
+        let part = SectionId::from("part_1".to_owned());
+        let read = stops_shown(&a_work(), Some(&part));
+
+        // then: the part and the chapter inside it are walked, and not the part after it
+        assert_eq!(
+            read,
+            vec![
+                heading("part_1"),
+                scene("scene_1"),
+                heading("chapter_1"),
+                scene("scene_2"),
+                scene("scene_3"),
+            ]
+        );
+        // and: nothing lies after the part's last scene
+        assert_eq!(neighbour(&read, &scene("scene_3"), Towards::After), None);
+        // and: the whole work is walked while no section is shown
+        assert_eq!(
+            stops_shown(&a_work(), None),
+            stops_in_reading_order(&a_work())
+        );
     }
 }
