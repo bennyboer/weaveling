@@ -65,6 +65,15 @@ project-trash-link = Lixeira, { $count } { $count ->
     }
 trashed-kind-scene = Cena
 trashed-kind-idea = Ideia
+trashed-kind-comment = Comentário
+trashed-comment-untitled = Um comentário sem texto
+trashed-comment-in = Em “{ $copy }”
+trashed-comment-reply = Uma resposta
+trashed-comment-replies = { $count ->
+        [one] 1 resposta
+       *[other] { $count } respostas
+    }
+trashed-comment-only-me = Só você
 trashed-by = Excluída por { $who }
 trash-delete-now = Excluir agora
 asked-delete-now = Excluir para sempre?
@@ -1013,6 +1022,9 @@ scene-trashed-unnamed = A cena está na lixeira. Você pode restaurá-la lá por
 scene-being-written = { $who } está escrevendo nesta cena agora. Você pode excluí-la depois.
 scene-being-written-unnamed = Outra pessoa está escrevendo nesta cena agora. Você pode excluí-la depois.
 idea-delete = Excluir a ideia
+comments-trashed = O comentário está na lixeira. Você pode restaurá-lo lá por 30 dias.
+comments-reply-trashed = A resposta está na lixeira. Você pode restaurá-la lá por 30 dias.
+comments-restore-refused = Não foi possível trazer o comentário de volta. Restaure-o pela lixeira.
 idea-trashed = “{ $idea }” está na lixeira. Você pode restaurá-la lá por 30 dias.
 idea-trashed-unnamed = A ideia está na lixeira. Você pode restaurá-la lá por 30 dias.
 scenes-trashed = { $count ->

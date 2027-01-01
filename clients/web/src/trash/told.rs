@@ -14,11 +14,11 @@ use crate::trash::model::TrashedKind;
 use crate::trash::service;
 
 /// What went into a project's trash, as a toast tells it: what it says,
-/// how it is taken out again at once, and the way to the trash.
+/// how it is taken out again at once, and the way to the trash, for whoever may open it.
 pub struct WentIntoTheTrash {
     pub saying: Said,
     pub undo: Arc<dyn Fn() + Send + Sync>,
-    pub open_trash: Arc<dyn Fn() + Send + Sync>,
+    pub open_trash: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 /// Says that things went into the trash, in a toast that undoes it at once
@@ -33,12 +33,12 @@ pub fn tell(toasts: Toasts, went: WentIntoTheTrash) {
         label: Arc::new(|| speech::say("toast-undo")),
         chosen: undo,
     };
-    let open = Answer {
+    let open = open_trash.map(|open_trash| Answer {
         label: Arc::new(|| speech::say("toast-open-trash")),
         chosen: open_trash,
-    };
+    });
 
-    toasts.tell_answerable(saying, vec![open, undo]);
+    toasts.tell_answerable(saying, open.into_iter().chain([undo]).collect());
 }
 
 /// The way to the project's trash, made as a view opens, as only then the router can be asked for it.

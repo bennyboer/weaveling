@@ -69,6 +69,7 @@ pub fn to_dto(comment: &ListedComment, asking: &Agent) -> CommentDTO {
         replies: u32::try_from(comment.replies).unwrap_or(u32::MAX),
         erased: comment.is_erased(),
         replied_to_by_others: comment.replied_to_by_others,
+        in_the_trash: false,
     }
 }
 

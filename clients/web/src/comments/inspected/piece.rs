@@ -9,6 +9,7 @@ use crate::comments::pending::PendingHere;
 use crate::comments::piece_shown;
 use crate::comments::service;
 use crate::comments::thread;
+use crate::comments::trashing::Trashing;
 use crate::shared::browser::route;
 use crate::speech;
 
@@ -32,6 +33,7 @@ impl InspectedPiece {
         let shown_done = RwSignal::new(done);
         let leaving = RwSignal::new(false);
         let counted_again = use_context::<PendingHere>();
+        let trashing = Trashing::here();
         let piece = StoredValue::new(piece);
         let id = move || piece.with_value(|piece| piece.id.clone());
 
@@ -64,7 +66,7 @@ impl InspectedPiece {
                 }
             }),
             deleting: Action::new_local(move |_: &()| {
-                let id = id();
+                let (id, trashing) = (id(), trashing.clone());
 
                 async move {
                     if service::delete(&id).await.is_ok() {
@@ -72,6 +74,9 @@ impl InspectedPiece {
                             not_done.again();
                         }
                         comments.deleted(&id);
+                        if let Some(trashing) = trashing {
+                            trashing.tell("comments-trashed", &id, || {});
+                        }
                     }
                 }
             }),
@@ -128,13 +133,12 @@ impl InspectedPiece {
     /// Under what it says: where it opens in its copy, what leads to its page, deleting it, and its mark done.
     pub(super) fn foot(self) -> impl IntoView {
         let allowed = self.comments.allowed;
-        let (yours, done, asked, opened, page) = self.piece.with_value(|piece| {
+        let (yours, done, opened, page) = self.piece.with_value(|piece| {
             let About::ReadingCopy { reading_copy, .. } = &piece.about;
             self.comments.project.with_value(|project| {
                 (
                     piece.by_you,
                     piece.done,
-                    piece_shown::deleting_asked_of(piece),
                     route::comment_in_reading_copy(project, reading_copy, &piece.id),
                     route::comment(project, &piece.id),
                 )
@@ -148,9 +152,8 @@ impl InspectedPiece {
                 .child(speech::said("comments-open-in-copy")),
             piece_shown::piece_links(page, true),
             move || {
-                (yours || allowed.deleting.get()).then(|| {
-                    piece_shown::deleting_given(&asked, "comments-delete-comment", self.deleting)
-                })
+                (yours || allowed.deleting.get())
+                    .then(|| piece_shown::trashing_given("comments-delete-comment", self.deleting))
             },
             piece_shown::done_mark(done, self.shown_done, self.marking_done, allowed.marking),
         ))

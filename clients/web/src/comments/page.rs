@@ -12,6 +12,7 @@ use crate::comments::model::{Comment, CommentId};
 use crate::comments::piece_shown;
 use crate::comments::service;
 use crate::comments::thread;
+use crate::comments::trashing::Trashing;
 use crate::comments::view;
 use crate::readings::model::WorkOutline;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
@@ -53,7 +54,9 @@ struct CommentOnItsPage {
 
 impl CommentOnItsPage {
     fn on_its_page(project: String, piece: CommentId) -> Self {
-        provide_context(thread::Threads::here());
+        let trashing = Trashing::in_project(&project);
+        provide_context(trashing.clone());
+        provide_context(thread::Threads::here(Some(trashing)));
         let id = route::project_id(&project);
         Mentionable::provided_for(&id, None);
         let work = RwSignal::new(None::<WorkOutline>);
@@ -166,6 +169,7 @@ impl ShownPiece {
         let id = move || piece.with_value(|piece| piece.id.clone());
         let navigate = StoredValue::new(hooks::use_navigate());
         let all_comments = page.project.with_value(|project| route::comments(project));
+        let trashing = Trashing::here();
 
         Self {
             piece,
@@ -182,11 +186,14 @@ impl ShownPiece {
                 }
             }),
             deleting: Action::new_local(move |_: &()| {
-                let (id, all_comments) = (id(), all_comments.clone());
+                let (id, all_comments, trashing) = (id(), all_comments.clone(), trashing.clone());
 
                 async move {
                     if service::delete(&id).await.is_ok() {
                         navigate.with_value(|navigate| navigate(&all_comments, Default::default()));
+                        if let Some(trashing) = trashing {
+                            trashing.tell("comments-trashed", &id, || {});
+                        }
                     }
                 }
             }),
@@ -232,21 +239,14 @@ impl ShownPiece {
     /// Under what it says: where it opens, the link to share it, deleting it, and its mark done.
     fn foot(self, opened: AnyView) -> impl IntoView {
         let allowed = self.page.allowed;
-        let (yours, done, asked) = self.piece.with_value(|piece| {
-            (
-                piece.by_you,
-                piece.done,
-                piece_shown::deleting_asked_of(piece),
-            )
-        });
+        let (yours, done) = self.piece.with_value(|piece| (piece.by_you, piece.done));
 
         html::div().class("note-foot").child((
             opened,
             piece_shown::piece_links(self.page(), false),
             move || {
-                (yours || allowed.deleting.get()).then(|| {
-                    piece_shown::deleting_given(&asked, "comments-delete-comment", self.deleting)
-                })
+                (yours || allowed.deleting.get())
+                    .then(|| piece_shown::trashing_given("comments-delete-comment", self.deleting))
             },
             piece_shown::done_mark(done, self.shown_done, self.marking_done, allowed.marking),
         ))

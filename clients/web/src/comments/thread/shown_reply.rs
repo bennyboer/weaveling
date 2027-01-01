@@ -31,11 +31,12 @@ impl ShownReply {
             reply,
             thread,
             deleting: Action::new_local(move |_: &()| {
-                let id = id();
+                let held = reply.get_value();
 
                 async move {
-                    match service::delete(&id).await {
-                        Ok(()) => thread.deleted(&id),
+                    match service::delete(&held.id).await {
+                        Ok(()) if thread.trashes() => thread.trashed(held),
+                        Ok(()) => thread.deleted(&held.id),
                         Err(failure) => thread.refused(failure),
                     }
                 }
@@ -145,11 +146,17 @@ impl ShownReply {
                 .attr("aria-label", speech::said("comments-change-reply"))
                 .on(ev::click, move |_| self.thread.change(self.id()))
                 .child(speech::said("comments-change")),
-            piece_shown::deleting_given(
-                &speech::say("comments-delete-reply-asked"),
-                "comments-delete-reply",
-                self.deleting,
-            ),
+            match self.thread.trashes() {
+                true => {
+                    piece_shown::trashing_given("comments-delete-reply", self.deleting).into_any()
+                }
+                false => piece_shown::deleting_given(
+                    &speech::say("comments-delete-reply-asked"),
+                    "comments-delete-reply",
+                    self.deleting,
+                )
+                .into_any(),
+            },
         )
     }
 }

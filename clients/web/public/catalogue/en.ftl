@@ -65,6 +65,15 @@ project-trash-link = Trash, { $count } { $count ->
     }
 trashed-kind-scene = Scene
 trashed-kind-idea = Idea
+trashed-kind-comment = Comment
+trashed-comment-untitled = A comment that said nothing
+trashed-comment-in = In “{ $copy }”
+trashed-comment-reply = A reply
+trashed-comment-replies = { $count ->
+        [one] 1 reply
+       *[other] { $count } replies
+    }
+trashed-comment-only-me = Only you
 trashed-by = Deleted by { $who }
 trash-delete-now = Delete now
 asked-delete-now = Delete for good?
@@ -1013,6 +1022,9 @@ scene-trashed-unnamed = The scene went into the trash. You can restore it there 
 scene-being-written = { $who } is writing in this scene right now. You can delete it afterwards.
 scene-being-written-unnamed = Someone else is writing in this scene right now. You can delete it afterwards.
 idea-delete = Delete idea
+comments-trashed = The comment went into the trash. You can restore it there for 30 days.
+comments-reply-trashed = The reply went into the trash. You can restore it there for 30 days.
+comments-restore-refused = The comment could not be brought back. Restore it from the trash.
 idea-trashed = “{ $idea }” went into the trash. You can restore it there for 30 days.
 idea-trashed-unnamed = The idea went into the trash. You can restore it there for 30 days.
 scenes-trashed = { $count ->

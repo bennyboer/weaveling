@@ -65,6 +65,15 @@ project-trash-link = Papelera, { $count } { $count ->
     }
 trashed-kind-scene = Escena
 trashed-kind-idea = Idea
+trashed-kind-comment = Comentario
+trashed-comment-untitled = Un comentario sin texto
+trashed-comment-in = En «{ $copy }»
+trashed-comment-reply = Una respuesta
+trashed-comment-replies = { $count ->
+        [one] 1 respuesta
+       *[other] { $count } respuestas
+    }
+trashed-comment-only-me = Solo tú
 trashed-by = Eliminada por { $who }
 trash-delete-now = Eliminar ya
 asked-delete-now = ¿Eliminar para siempre?
@@ -1013,6 +1022,9 @@ scene-trashed-unnamed = La escena está en la papelera. Puedes restaurarla allí
 scene-being-written = { $who } está escribiendo en esta escena ahora mismo. Puedes eliminarla después.
 scene-being-written-unnamed = Otra persona está escribiendo en esta escena ahora mismo. Puedes eliminarla después.
 idea-delete = Eliminar la idea
+comments-trashed = El comentario está en la papelera. Puedes restaurarlo allí durante 30 días.
+comments-reply-trashed = La respuesta está en la papelera. Puedes restaurarla allí durante 30 días.
+comments-restore-refused = No se pudo recuperar el comentario. Restáuralo desde la papelera.
 idea-trashed = «{ $idea }» está en la papelera. Puedes restaurarla allí durante 30 días.
 idea-trashed-unnamed = La idea está en la papelera. Puedes restaurarla allí durante 30 días.
 scenes-trashed = { $count ->

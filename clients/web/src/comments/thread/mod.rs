@@ -13,6 +13,7 @@ use leptos::prelude::*;
 use crate::comments::model::{Comment, CommentId, Visibility};
 use crate::comments::thread::held::Thread;
 use crate::comments::thread::shown::ShownThread;
+use crate::comments::trashing::Trashing;
 use crate::speech;
 
 /// The threads shown in one place, the column, the comments view or an inspector, each kept by the piece it is on.
@@ -21,16 +22,19 @@ use crate::speech;
 pub struct Threads {
     kept: StoredValue<HashMap<CommentId, Thread>>,
     owner: StoredValue<Owner>,
+    trashing: StoredValue<Option<Trashing>>,
 }
 
 impl Threads {
-    /// Threads kept for as long as the place they are shown in.
-    pub fn here() -> Self {
+    /// Threads kept for as long as the place they are shown in; a reply deleted in them goes into the trash
+    /// where trashing is given, as for a member, and is gone for good where it is not, as for a guest.
+    pub(crate) fn here(trashing: Option<Trashing>) -> Self {
         Self {
             kept: StoredValue::new(HashMap::new()),
             owner: StoredValue::new(
                 Owner::current().expect("threads are kept where something is shown"),
             ),
+            trashing: StoredValue::new(trashing),
         }
     }
 
@@ -53,7 +57,7 @@ impl Threads {
         let thread = self
             .owner
             .get_value()
-            .with(|| Thread::on(root.clone(), counted));
+            .with(|| Thread::on(root.clone(), counted, self.trashing.get_value()));
         self.kept.update_value(|kept| {
             kept.insert(root, thread);
         });

@@ -214,6 +214,7 @@ mod tests {
             replies: 0,
             erased: false,
             replied_to_by_others: false,
+            in_the_trash: false,
         }
     }
 

@@ -213,7 +213,7 @@ fn tell_trashed(desk: WritingDesk, trashing: Trashing) {
             undo: Arc::new(move || {
                 crate::writing::history::undo_step(desk, trashing.as_step());
             }),
-            open_trash: desk.open_trash.get_value(),
+            open_trash: Some(desk.open_trash.get_value()),
         },
     );
 }

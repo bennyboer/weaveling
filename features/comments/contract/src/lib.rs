@@ -451,6 +451,10 @@ pub struct CommentDTO {
     /// Whether anyone but its writer replied to it, so who sees it stays as it is.
     #[serde(default, skip_serializing_if = "is_unset")]
     pub replied_to_by_others: bool,
+    /// Whether it lies in the project's trash, listed only to keep the place of its replies:
+    /// it says nothing and names nobody, as an erased one, until it is restored.
+    #[serde(default, skip_serializing_if = "is_unset")]
+    pub in_the_trash: bool,
 }
 
 fn is_none_replied(replies: &u32) -> bool {

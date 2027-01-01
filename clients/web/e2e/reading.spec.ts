@@ -4567,12 +4567,8 @@ test("your drafts are submitted together, then shown as comments given, not done
   const changed = yours.locator(".note", { hasText: "Lovely. Truly." });
   await expect(changed.locator(".who")).toContainText("edited");
 
-  // when: it is deleted, once asked
+  // when: it is deleted
   await changed.getByRole("button", { name: "Delete this comment" }).click();
-  await page
-    .getByRole("dialog", { name: "Delete your comment for good?" })
-    .getByRole("button", { name: "Delete for good" })
-    .click();
   // then: one is left
   await expect(
     given.getByRole("heading", { name: "Comments · 1" }),
@@ -5743,7 +5739,7 @@ async function givenByGrace(page: Page) {
   );
 }
 
-test("comments given are deleted once asked, an owner's of anyone, in the copy and in the comments view", async ({
+test("comments given go into the trash at once, an owner's of anyone, in the copy and in the comments view, each told by a toast", async ({
   page,
 }) => {
   // given: a copy with comments given by Grace and by you, Grace's told as hers
@@ -5765,22 +5761,19 @@ test("comments given are deleted once asked, an owner's of anyone, in the copy a
   const graces = given.locator(".note", { hasText: "Grace says" });
   await expect(graces.locator(".who")).toContainText("Grace");
 
-  // when: Grace's is to be deleted, then kept after all
-  await graces.getByRole("button", { name: "Delete this comment" }).click();
-  const asked = page.getByRole("dialog", {
-    name: "Delete this comment by Grace for good?",
-  });
-  await expect(asked).toContainText("gone for everyone");
+  // expect: Grace's is not yours to change
   await expect(graces.getByRole("button", { name: "Change" })).toHaveCount(0);
-  await asked.getByRole("button", { name: "Keep it" }).click();
-  // then: it stays
-  await expect(asked).toHaveCount(0);
-  await expect(given.locator(".note")).toHaveCount(2);
 
-  // when: it is deleted for good
+  // when: Grace's is deleted
   await graces.getByRole("button", { name: "Delete this comment" }).click();
-  await asked.getByRole("button", { name: "Delete for good" }).click();
-  // then: only yours is left, read again too
+  // then: it goes without asking, told by a toast that leads to the trash or undoes it
+  const told = page.locator(".toast.info");
+  await expect(told).toContainText(
+    "The comment went into the trash. You can restore it there for 30 days.",
+  );
+  await expect(told.locator(".answer")).toHaveText(["Open trash", "Undo"]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // and: only yours is left, read again too
   await expect(graces).toHaveCount(0);
   await expect(
     given.getByRole("heading", { name: "Comments · 1" }),
@@ -5792,7 +5785,7 @@ test("comments given are deleted once asked, an owner's of anyone, in the copy a
   await aDraftOn(page, { kind: "whole" }, "Grace again.");
   await submit();
 
-  // when: it is deleted from the comments view, once asked
+  // when: it is deleted from the comments view
   await views(page)
     .getByRole("link", { name: /^Comments/ })
     .click();
@@ -5802,26 +5795,134 @@ test("comments given are deleted once asked, an owner's of anyone, in the copy a
     .filter({ hasText: "Grace again." })
     .getByRole("button", { name: "Delete this comment" })
     .click();
-  await page
-    .getByRole("dialog", { name: "Delete this comment by Grace for good?" })
-    .getByRole("button", { name: "Delete for good" })
-    .click();
 
-  // then: only yours is left
+  // then: only yours is left, the toast telling where Grace's went
   await expect(notes).toHaveCount(1);
   await expect(notes.nth(0)).toContainText("Mine.");
+  await expect(page.locator(".toast.info")).toContainText(
+    "The comment went into the trash.",
+  );
 
-  // when: yours is deleted there too, once asked
+  // when: yours is deleted there too
   await notes
     .nth(0)
     .getByRole("button", { name: "Delete this comment" })
     .click();
-  await page
-    .getByRole("dialog", { name: "Delete your comment for good?" })
-    .getByRole("button", { name: "Delete for good" })
-    .click();
   // then: none is left
   await expect(notes).toHaveCount(0);
+});
+
+test("a comment deleted comes back by the toast's undo, lies in the trash with what else it was, and its replies keep their place while it is there", async ({
+  page,
+}) => {
+  // given: a copy with a comment given and replied to
+  await aCopyOfAWorkWritten(page, "CommentTrashed");
+  const copy = new URL(page.url()).pathname.split("/").pop()!;
+  await aDraftOn(page, { kind: "whole" }, "Which boats?");
+  const submitted = await draftsSubmitted(page, copy);
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+  const [root] = (await submitted.json()) as { id: string }[];
+  const replied = await page.request.post(`${API}/comments`, {
+    data: {
+      about: { kind: "comment", comment: root.id },
+      text: [{ kind: "paragraph", runs: [{ kind: "text", text: "The fishing boats." }] }],
+    },
+  });
+  expect(replied.ok(), await replied.text()).toBe(true);
+  const restored: string[] = [];
+  await page.route(
+    (url) => url.pathname.endsWith("/restore") && url.pathname.startsWith("/api/comments/"),
+    (route) => {
+      restored.push(new URL(route.request().url()).pathname);
+      return route.fulfill({ status: 204 });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === `/api/comments/${root.id}`,
+    (route) =>
+      route.request().method() === "DELETE" ? route.fulfill({ status: 204 }) : route.fallback(),
+  );
+  await page.reload();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
+  }
+  const given = commentsColumn(page).getByRole("region", { name: "Comments given" });
+  const boats = given.locator(".note", { hasText: "Which boats?" });
+
+  // when: it is deleted
+  await boats.getByRole("button", { name: "Delete this comment" }).click();
+  // then: it leaves the column, told by a toast
+  await expect(boats).toHaveCount(0);
+  const told = page.locator(".toast.info");
+  await expect(told).toContainText("The comment went into the trash.");
+
+  // when: the toast's undo is chosen
+  await told.locator(".answer", { hasText: "Undo" }).click();
+  // then: it is taken out of the trash, and shows where it was
+  await expect.poll(() => restored).toEqual([`/api/comments/${root.id}/restore`]);
+  await expect(boats).toHaveCount(1);
+
+  // given: it listed as lying in the trash, kept only for its reply
+  await page.route(
+    (url) => url.pathname === "/api/comments/on",
+    async (route) => {
+      const listed = await route.fetch();
+      const pieces = (await listed.json()) as { id: string; text: unknown[]; written_by?: string; in_the_trash?: boolean }[];
+      for (const piece of pieces) {
+        if (piece.id === root.id) {
+          piece.text = [];
+          delete piece.written_by;
+          piece.in_the_trash = true;
+        }
+      }
+      return route.fulfill({ response: listed, json: pieces });
+    },
+  );
+  await page.reload();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
+  }
+  // then: the thread shows the comment deleted, with nothing to do with it, and its reply still there
+  const kept = given.locator(".note").first();
+  await expect(kept).toContainText("Comment deleted");
+  await expect(kept.getByRole("button", { name: "Delete this comment" })).toHaveCount(0);
+  await expect(kept.getByRole("button", { name: /1 reply/ })).toBeVisible();
+
+  // given: the trash holding it, only its writer seeing it
+  await page.route(
+    (url) => url.pathname === "/api/trash",
+    (route) =>
+      route.fulfill({
+        json: {
+          trashed: [
+            {
+              kind: "comment",
+              id: root.id,
+              title: "Which boats?",
+              deleted_by: null,
+              until: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+              comment: { reading_copy: copy, reply: false, replies: 1, private: true },
+            },
+          ],
+          next: null,
+        },
+      }),
+  );
+
+  // when: the trash is opened
+  await page.goto(`/projects/${projectOf(page)}/trash`);
+  // then: it lists the comment by what it said, where it was given, its replies, and that only you saw it
+  const trash = page.getByRole("list", { name: "Trash" });
+  await expect(trash.getByText("“Which boats?”")).toBeVisible();
+  await expect(trash.getByText(/^Comment ·/)).toBeVisible();
+  await expect(trash.locator(".comment-told")).toContainText("Only you");
+  await expect(trash.locator(".comment-told")).toContainText("In “As written” · 1 reply");
+
+  // when: it is restored there
+  await trash.getByRole("button", { name: "Restore" }).click();
+  // then: it is taken out of the trash, and the trash is empty
+  await expect.poll(() => restored.length).toBe(2);
+  await expect(page.getByText("Nothing is in the trash.")).toBeVisible();
 });
 
 test("comments given elsewhere shows without reading again in the copy's column and the views' count, and is offered in the comments view", async ({
@@ -5973,14 +6074,14 @@ test("a comment given is replied to in the copy's column, the reply sent at once
   const changed = thread.locator(".reply", { hasText: "At dawn." });
   await expect(changed.locator(".who")).toContainText("edited");
 
-  // when: it is deleted, once asked
+  // when: it is deleted
   await changed.getByRole("button", { name: "Delete this reply" }).click();
-  await page
-    .getByRole("dialog", { name: "Delete your reply for good?" })
-    .getByRole("button", { name: "Delete for good" })
-    .click();
 
-  // then: the thread is empty, with nothing to open
+  // then: a toast tells it went into the trash
+  await expect(page.locator(".toast.info")).toContainText(
+    "The reply went into the trash. You can restore it there for 30 days.",
+  );
+  // and: the thread is empty, with nothing to open
   await expect(thread.locator(".reply")).toHaveCount(0);
   await expect(
     thread.getByRole("button", { name: /repl(y|ies)$/ }),
@@ -6177,17 +6278,13 @@ test("a comment is on a page of its own, opened from the comments view, its link
     page.getByRole("link", { name: "All comments" }),
   ).toHaveAttribute("href", /\/comments$/);
   // when: its address from before the comments view, as old mails have it, is opened
-  await page.goto(page.url().replace("/comments/", "/comments/"));
+  await page.goto(page.url().replace("/comments/", "/feedback/"));
   // then: it leads on to the comment's page
   await expect(page).toHaveURL(new RegExp(`/comments/${root.id}$`));
   await expect(piece).toContainText("Which boats?");
 
-  // when: it is deleted there, once asked
+  // when: it is deleted there
   await piece.getByRole("button", { name: "Delete this comment" }).click();
-  await page
-    .getByRole("dialog", { name: "Delete your comment for good?" })
-    .getByRole("button", { name: "Delete for good" })
-    .click();
 
   // then: all the comments are shown again, the comment gone from it
   await expect(page).toHaveURL(/\/comments$/);

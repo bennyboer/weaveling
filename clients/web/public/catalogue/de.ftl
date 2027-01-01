@@ -65,6 +65,15 @@ project-trash-link = Papierkorb, { $count } { $count ->
     }
 trashed-kind-scene = Szene
 trashed-kind-idea = Idee
+trashed-kind-comment = Kommentar
+trashed-comment-untitled = Ein Kommentar ohne Text
+trashed-comment-in = In „{ $copy }“
+trashed-comment-reply = Eine Antwort
+trashed-comment-replies = { $count ->
+        [one] 1 Antwort
+       *[other] { $count } Antworten
+    }
+trashed-comment-only-me = Nur du
 trashed-by = Gelöscht von { $who }
 trash-delete-now = Jetzt löschen
 asked-delete-now = Für immer löschen?
@@ -1010,6 +1019,9 @@ scene-trashed-unnamed = Die Szene liegt jetzt im Papierkorb. Dort kannst du sie 
 scene-being-written = { $who } schreibt gerade in dieser Szene. Du kannst sie danach löschen.
 scene-being-written-unnamed = Jemand anderes schreibt gerade in dieser Szene. Du kannst sie danach löschen.
 idea-delete = Idee löschen
+comments-trashed = Der Kommentar liegt jetzt im Papierkorb. Dort kannst du ihn 30 Tage lang wiederherstellen.
+comments-reply-trashed = Die Antwort liegt jetzt im Papierkorb. Dort kannst du sie 30 Tage lang wiederherstellen.
+comments-restore-refused = Der Kommentar ließ sich nicht zurückholen. Stelle ihn im Papierkorb wieder her.
 idea-trashed = „{ $idea }“ liegt jetzt im Papierkorb. Dort kannst du die Idee 30 Tage lang wiederherstellen.
 idea-trashed-unnamed = Die Idee liegt jetzt im Papierkorb. Dort kannst du sie 30 Tage lang wiederherstellen.
 scenes-trashed = { $count ->

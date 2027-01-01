@@ -37,6 +37,22 @@ struct Note {
     leaving: RwSignal<bool>,
 }
 
+/// Deleting a comment of the column: given by a member, it goes into the trash and a toast tells it;
+/// a draft, or a guest's, is gone for good.
+fn deleting(piece: StoredValue<Comment>, column: CommentsColumn) -> Action<(), ()> {
+    Action::new_local(move |_: &()| {
+        let held = piece.get_value();
+
+        async move {
+            match service::delete(&held.id).await {
+                Ok(()) if !held.draft && column.trashes() => column.trashed(held),
+                Ok(()) => column.deleted(&held.id),
+                Err(failure) => column.refused(failure),
+            }
+        }
+    })
+}
+
 impl Note {
     fn of(piece: Comment, column: CommentsColumn) -> Self {
         let done = piece.done;
@@ -48,16 +64,7 @@ impl Note {
         Self {
             piece,
             column,
-            deleting: Action::new_local(move |_: &()| {
-                let id = id();
-
-                async move {
-                    match service::delete(&id).await {
-                        Ok(()) => column.deleted(&id),
-                        Err(failure) => column.refused(failure),
-                    }
-                }
-            }),
+            deleting: crate::comments::column::note::deleting(piece, column),
             rewriting: Action::new_local(move |comment: &Vec<CommentBlock>| {
                 let (id, comment) = (id(), comment.clone());
 
@@ -129,6 +136,11 @@ impl Note {
         self.piece.with_value(|piece| piece.by_you)
     }
 
+    /// Whether it lies in the trash, kept in its place only for the replies on it.
+    fn in_the_trash(self) -> bool {
+        self.piece.with_value(|piece| piece.in_the_trash)
+    }
+
     fn view(self) -> impl IntoView {
         let being_changed = Memo::new(move |_| self.column.being_changed(&self.id()));
         let (draft, for_the_readers) = (!self.given(), self.for_the_readers());
@@ -174,9 +186,13 @@ impl Note {
             .piece
             .with_value(|piece| crate::comments::comment_shown::said(&piece.text, piece.erased));
 
+        if self.in_the_trash() {
+            return said.into_any();
+        }
+
         (
             said,
-            html::div().class("note-foot").child((
+            Some(html::div().class("note-foot").child((
                 self.yours().then(|| self.your_actions()),
                 self.seen_by_changed(),
                 (self.given() && !self.yours()).then_some(move || {
@@ -188,8 +204,9 @@ impl Note {
                 }),
                 self.links(),
                 self.done_mark(),
-            )),
+            ))),
         )
+            .into_any()
     }
 
     /// Changing and deleting a piece of yours; a draft goes at once, what was given only once asked.
@@ -232,10 +249,15 @@ impl Note {
         })
     }
 
+    /// Deleting a comment given: a member's goes into the trash at once, a guest's for good once asked.
     fn deleting_given(self) -> impl IntoView {
+        if self.column.trashes() {
+            return piece_shown::trashing_given("comments-delete-comment", self.deleting)
+                .into_any();
+        }
         let asked = self.piece.with_value(piece_shown::deleting_asked_of);
 
-        piece_shown::deleting_given(&asked, "comments-delete-comment", self.deleting)
+        piece_shown::deleting_given(&asked, "comments-delete-comment", self.deleting).into_any()
     }
 
     /// What leads to its own page, where it was given in a project.

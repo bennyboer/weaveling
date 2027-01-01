@@ -65,6 +65,15 @@ project-trash-link = Corbeille, { $count } { $count ->
     }
 trashed-kind-scene = Scène
 trashed-kind-idea = Idée
+trashed-kind-comment = Commentaire
+trashed-comment-untitled = Un commentaire sans texte
+trashed-comment-in = Dans « { $copy } »
+trashed-comment-reply = Une réponse
+trashed-comment-replies = { $count ->
+        [one] 1 réponse
+       *[other] { $count } réponses
+    }
+trashed-comment-only-me = Vous seul
 trashed-by = Supprimée par { $who }
 trash-delete-now = Supprimer maintenant
 asked-delete-now = Supprimer pour de bon ?
@@ -1010,6 +1019,9 @@ scene-trashed-unnamed = La scène est dans la corbeille. Vous pouvez l’y resta
 scene-being-written = { $who } écrit dans cette scène en ce moment. Vous pourrez la supprimer ensuite.
 scene-being-written-unnamed = Quelqu’un d’autre écrit dans cette scène en ce moment. Vous pourrez la supprimer ensuite.
 idea-delete = Supprimer l’idée
+comments-trashed = Le commentaire est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
+comments-reply-trashed = La réponse est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
+comments-restore-refused = Le commentaire n’a pas pu être récupéré. Restaurez-le depuis la corbeille.
 idea-trashed = « { $idea } » est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
 idea-trashed-unnamed = L’idée est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
 scenes-trashed = { $count ->

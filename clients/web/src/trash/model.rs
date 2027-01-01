@@ -1,9 +1,10 @@
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
-use trash_contract::{TrashedDTO, kind};
+use trash_contract::{TrashedCommentDTO, TrashedDTO, kind};
 
 use crate::accounts::model::AccountId;
 use crate::members::model::Member;
+use crate::readings::reading_copies::ReadingCopyId;
 use crate::shared::networking::http::ApiError;
 
 /// How close to its end a thing in the trash is told as soon gone, rather than by its date.
@@ -14,6 +15,7 @@ const SOON: Duration = Duration::days(3);
 pub enum TrashedKind {
     Scene,
     Idea,
+    Comment,
 }
 
 impl TrashedKind {
@@ -21,12 +23,13 @@ impl TrashedKind {
         match self {
             Self::Scene => "trashed-kind-scene",
             Self::Idea => "trashed-kind-idea",
+            Self::Comment => "trashed-kind-comment",
         }
     }
 }
 
-/// A scene or an idea in a project's trash: what it was called, the account that deleted it
-/// if an account did, and until when it can be restored.
+/// A scene, an idea or a comment in a project's trash: what it was called, the account that deleted it
+/// if an account did, until when it can be restored, and for a comment what else it was.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trashed {
     pub kind: TrashedKind,
@@ -34,6 +37,26 @@ pub struct Trashed {
     pub title: String,
     pub deleted_by: Option<AccountId>,
     pub until: OffsetDateTime,
+    pub comment: Option<TrashedComment>,
+}
+
+/// What else a comment in the trash was: the reading copy it was given on, whether it replied to another,
+/// how many replies it has, and whether only its writer saw it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TrashedComment {
+    pub reading_copy: Option<ReadingCopyId>,
+    pub reply: bool,
+    pub replies: u32,
+    pub private: bool,
+}
+
+fn to_trashed_comment(told: TrashedCommentDTO) -> TrashedComment {
+    TrashedComment {
+        reading_copy: told.reading_copy.map(ReadingCopyId::from),
+        reply: told.reply,
+        replies: told.replies,
+        private: told.private,
+    }
 }
 
 pub fn to_trashed(told: TrashedDTO) -> Result<Trashed, ApiError> {
@@ -41,12 +64,14 @@ pub fn to_trashed(told: TrashedDTO) -> Result<Trashed, ApiError> {
         kind: match told.kind.as_str() {
             kind::SCENE => TrashedKind::Scene,
             kind::IDEA => TrashedKind::Idea,
+            kind::COMMENT => TrashedKind::Comment,
             _ => return Err(ApiError::Unexpected),
         },
         id: told.id,
         title: told.title,
         deleted_by: told.deleted_by.map(AccountId::from),
         until: OffsetDateTime::parse(&told.until, &Rfc3339).map_err(|_| ApiError::Unexpected)?,
+        comment: told.comment.map(crate::trash::model::to_trashed_comment),
     })
 }
 
@@ -102,6 +127,7 @@ mod tests {
             title: "Chapter One".to_owned(),
             deleted_by: deleted_by.map(str::to_owned),
             until: "2026-12-29T10:00:00Z".to_owned(),
+            comment: None,
         }
     }
 
@@ -129,6 +155,35 @@ mod tests {
         assert_eq!(
             trashed.until,
             OffsetDateTime::parse("2026-12-29T10:00:00Z", &Rfc3339).expect("a time")
+        );
+    }
+
+    #[test]
+    fn a_comment_told_reads_with_its_copy_its_replies_and_whether_only_its_writer_saw_it() {
+        // given: a private comment with two replies, on a copy, in the trash
+        let comment = TrashedDTO {
+            comment: Some(TrashedCommentDTO {
+                reading_copy: Some("copy_1".to_owned()),
+                reply: false,
+                replies: 2,
+                private: true,
+            }),
+            ..told(kind::COMMENT, Some("account_ada"))
+        };
+
+        // when: it is read
+        let trashed = to_trashed(comment).expect("it reads");
+
+        // then: it is a comment, with what else it was
+        assert_eq!(trashed.kind, TrashedKind::Comment);
+        assert_eq!(
+            trashed.comment,
+            Some(TrashedComment {
+                reading_copy: Some(ReadingCopyId::from("copy_1".to_owned())),
+                reply: false,
+                replies: 2,
+                private: true,
+            })
         );
     }
 

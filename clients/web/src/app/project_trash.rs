@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use leptos::html;
 use leptos::prelude::*;
@@ -9,6 +9,7 @@ use leptos_router::hooks;
 use crate::app::project_page;
 use crate::members::model::Member;
 use crate::members::roles::Roles;
+use crate::readings::reading_copies::ReadingCopyId;
 use crate::shared::browser::{moment, route};
 use crate::shared::components::blocks;
 use crate::shared::components::blocks::PageFrame;
@@ -18,16 +19,18 @@ use crate::shell;
 use crate::shell::Inside;
 use crate::speech;
 use crate::speech::Speech;
-use crate::trash::model::Trashed;
+use crate::trash::model::{Trashed, TrashedComment, TrashedKind};
 use crate::trash::service;
 
-/// The trash of one project as its page shows it: the scenes and ideas in it, the members who may have deleted them,
-/// which of them are being restored or deleted, and the one asked to be deleted for good.
+/// The trash of one project as its page shows it: the scenes, ideas and comments in it, the members who may have deleted them,
+/// the names of the reading copies comments were given on, which of them are being restored or deleted,
+/// and the one asked to be deleted for good.
 #[derive(Clone, Copy)]
 struct ProjectTrash {
     project: Memo<String>,
     listed: RwSignal<Option<Vec<Trashed>>>,
     members: RwSignal<Vec<Member>>,
+    copies: RwSignal<HashMap<ReadingCopyId, String>>,
     busy: RwSignal<HashSet<String>>,
     asked: RwSignal<Option<Trashed>>,
     refused: Refused,
@@ -39,6 +42,7 @@ impl ProjectTrash {
             project,
             listed: RwSignal::new(None),
             members: RwSignal::new(Vec::new()),
+            copies: RwSignal::new(HashMap::new()),
             busy: RwSignal::new(HashSet::new()),
             asked: RwSignal::new(None),
             refused: Refused::new(),
@@ -53,6 +57,11 @@ impl ProjectTrash {
         task::spawn_local(async move {
             if let Ok(found) = crate::members::service::members_of(&project).await {
                 _ = self.members.try_set(found.people);
+            }
+            if let Ok(found) = crate::readings::service::copies(&project).await {
+                _ = self
+                    .copies
+                    .try_set(found.into_iter().map(|copy| (copy.id, copy.name)).collect());
             }
             match service::in_project(&project).await {
                 Ok(found) => _ = self.listed.try_set(Some(found)),
@@ -160,7 +169,51 @@ fn placeholder(trash: ProjectTrash) -> Option<impl IntoView> {
 }
 
 fn shown_title(trashed: &Trashed) -> String {
-    crate::trash::model::title_given(trashed).map_or_else(|| speech::say("untitled"), str::to_owned)
+    let given = crate::trash::model::title_given(trashed);
+    match trashed.kind {
+        TrashedKind::Comment => given.map_or_else(
+            || speech::say("trashed-comment-untitled"),
+            |said| format!("“{said}”"),
+        ),
+        TrashedKind::Scene | TrashedKind::Idea => {
+            given.map_or_else(|| speech::say("untitled"), str::to_owned)
+        }
+    }
+}
+
+/// What else a comment in the trash was: a reply, or the copy it was given on and how many replied,
+/// and whether only you saw it.
+fn comment_told(comment: TrashedComment, trash: ProjectTrash) -> impl IntoView {
+    let speech = expect_context::<Speech>();
+    let told = move || {
+        let mut told = Vec::new();
+        if comment.reply {
+            told.push(speech.say("trashed-comment-reply"));
+        }
+        if let Some(named) = comment
+            .reading_copy
+            .as_ref()
+            .and_then(|copy| trash.copies.with(|copies| copies.get(copy).cloned()))
+        {
+            told.push(speech.say_with("trashed-comment-in", &[("copy", named.into())]));
+        }
+        if comment.replies > 0 {
+            told.push(speech.say_with(
+                "trashed-comment-replies",
+                &[("count", comment.replies.into())],
+            ));
+        }
+        told.join(" · ")
+    };
+
+    html::span().class("comment-told").child((
+        comment.private.then(|| {
+            html::span()
+                .class("seen-mark only-me")
+                .child(speech::said("trashed-comment-only-me"))
+        }),
+        told,
+    ))
 }
 
 fn trashed_row(trashed: Trashed, trash: ProjectTrash, may_change: Memo<bool>) -> impl IntoView {
@@ -190,13 +243,13 @@ fn trashed_row(trashed: Trashed, trash: ProjectTrash, may_change: Memo<bool>) ->
         ),
     };
     let title = shown_title(&trashed);
+    let comment = trashed.comment.clone();
     let trashed = StoredValue::new(trashed);
-    let busy =
-        move || trashed.with_value(|trashed| trash.busy.with(|busy| busy.contains(&trashed.id)));
 
     html::li().child((
         html::div().class("what").child((
             html::span().class("name").child(title),
+            comment.map(|comment| comment_told(comment, trash)),
             html::span().class("stamp").child((
                 told,
                 html::span()
@@ -204,32 +257,49 @@ fn trashed_row(trashed: Trashed, trash: ProjectTrash, may_change: Memo<bool>) ->
                     .child(ending),
             )),
         )),
-        move || {
-            may_change.get().then(|| {
-                html::div().class("actions").child((
-                    html::button()
-                        .r#type("button")
-                        .class("danger")
-                        .attr("disabled", busy)
-                        .on(ev::click, move |_| {
-                            trash.asked.set(Some(trashed.get_value()))
-                        })
-                        .child(speech::said("trash-delete-now")),
-                    html::button()
-                        .r#type("button")
-                        .attr("aria-busy", busy)
-                        .on(ev::click, move |_| trash.restore(trashed.get_value()))
-                        .child(speech::said("trash-restore")),
-                ))
-            })
-        },
+        row_actions(trashed, trash, may_change),
     ))
+}
+
+/// Restoring a thing in the trash, or deleting it now once asked, for whoever may change the project.
+fn row_actions(
+    trashed: StoredValue<Trashed>,
+    trash: ProjectTrash,
+    may_change: Memo<bool>,
+) -> impl IntoView {
+    let busy =
+        move || trashed.with_value(|trashed| trash.busy.with(|busy| busy.contains(&trashed.id)));
+
+    move || {
+        may_change.get().then(|| {
+            html::div().class("actions").child((
+                html::button()
+                    .r#type("button")
+                    .class("danger")
+                    .attr("disabled", busy)
+                    .on(ev::click, move |_| {
+                        trash.asked.set(Some(trashed.get_value()))
+                    })
+                    .child(speech::said("trash-delete-now")),
+                html::button()
+                    .r#type("button")
+                    .attr("aria-busy", busy)
+                    .on(ev::click, move |_| trash.restore(trashed.get_value()))
+                    .child(speech::said("trash-restore")),
+            ))
+        })
+    }
 }
 
 fn asking_for_good(trashed: Trashed, trash: ProjectTrash) -> impl IntoView {
     let told = speech::say_with(
         "asked-delete-now-told",
-        &[("title", shown_title(&trashed).into())],
+        &[(
+            "title",
+            crate::trash::model::title_given(&trashed)
+                .map_or_else(|| shown_title(&trashed), str::to_owned)
+                .into(),
+        )],
     );
     let trashed = StoredValue::new(trashed);
     let cancel = move || trash.asked.set(None);

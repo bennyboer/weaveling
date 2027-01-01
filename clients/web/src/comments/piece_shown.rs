@@ -182,6 +182,22 @@ pub(crate) fn deleting_given(
     )
 }
 
+/// The way to put a comment given into the project's trash, by whoever wrote it or by an owner of the project:
+/// a small trash can. It asks nothing, as a toast tells it went and undoes it.
+pub(crate) fn trashing_given(
+    labelled: &'static str,
+    deleting: Action<(), ()>,
+) -> impl IntoView + use<> {
+    html::button()
+        .r#type("button")
+        .class("delete-given")
+        .attr("aria-label", speech::said(labelled))
+        .attr("title", speech::said(labelled))
+        .disabled(move || deleting.pending().get())
+        .on(ev::click, move |_| _ = deleting.dispatch(()))
+        .child(icons::mark(Icon::Trash))
+}
+
 /// Asks before comments given are deleted.
 fn deleting_asked(
     asked: String,

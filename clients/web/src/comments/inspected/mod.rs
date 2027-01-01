@@ -16,6 +16,7 @@ use crate::comments::mentioning::Mentionable;
 use crate::comments::model::{Comment, CommentId};
 use crate::comments::service;
 use crate::comments::thread;
+use crate::comments::trashing::Trashing;
 use crate::outline::model::SectionId;
 use crate::projects::model::ProjectId;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
@@ -54,7 +55,9 @@ struct InspectedComments {
 
 impl InspectedComments {
     fn on(inspected: Inspected, project: String) -> Self {
-        provide_context(thread::Threads::here());
+        let trashing = Trashing::in_project(&project);
+        provide_context(trashing.clone());
+        provide_context(thread::Threads::here(Some(trashing)));
         let id = route::project_id(&project);
         Mentionable::provided_for(&id, None);
         let given = RwSignal::new(Vec::<Comment>::new());

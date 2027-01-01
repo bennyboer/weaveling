@@ -118,6 +118,7 @@ async fn an_author_of_the_project_is_told_its_trash_the_newest_first() {
                 title: "The idea_1".to_owned(),
                 deleted_by: None,
                 until: clock::text::serialize(clock::at(32_000)),
+                comment: None,
             },
             TrashedDTO {
                 kind: SCENE.to_owned(),
@@ -125,6 +126,7 @@ async fn an_author_of_the_project_is_told_its_trash_the_newest_first() {
                 title: "The scene_1".to_owned(),
                 deleted_by: Some("account_ada".to_owned()),
                 until: clock::text::serialize(clock::at(31_000)),
+                comment: None,
             },
         ]
     );

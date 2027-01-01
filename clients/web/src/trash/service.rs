@@ -8,7 +8,7 @@ use crate::trash::model::{Trashed, TrashedKind};
 const TRASH: &str = "/api/trash";
 const SUBJECT: &str = "trash";
 
-/// The scenes and ideas in a project's trash, the newest first.
+/// The scenes, ideas and comments in a project's trash, the newest first.
 /// It asks page by page until the last.
 pub async fn in_project(project: &ProjectId) -> Result<Vec<Trashed>, ApiError> {
     let mut listed = Vec::new();
@@ -31,18 +31,20 @@ pub async fn in_project(project: &ProjectId) -> Result<Vec<Trashed>, ApiError> {
     }
 }
 
-/// Takes a scene or an idea out of the trash, back where it was.
+/// Takes a scene, an idea or a comment out of the trash, back where it was.
 pub async fn restore(kind: TrashedKind, id: &str) -> Result<(), ApiError> {
     match kind {
         TrashedKind::Idea => crate::ideas::service::restore(id).await,
         TrashedKind::Scene => crate::scenes::service::restore(id).await,
+        TrashedKind::Comment => crate::comments::service::restore(id).await,
     }
 }
 
-/// Deletes a scene or an idea in the trash for good, before its time is over.
+/// Deletes a scene, an idea or a comment in the trash for good, before its time is over.
 pub async fn delete_now(trashed: &Trashed) -> Result<(), ApiError> {
     match trashed.kind {
         TrashedKind::Idea => crate::ideas::service::purge(&trashed.id).await,
         TrashedKind::Scene => crate::scenes::service::purge(&trashed.id).await,
+        TrashedKind::Comment => crate::comments::service::purge(&trashed.id).await,
     }
 }

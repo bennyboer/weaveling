@@ -313,9 +313,27 @@ pub async fn mark_done(comment: &CommentId, done: bool) -> Result<Comment, ApiEr
     crate::comments::model::to_comment(marked)
 }
 
-/// Deletes a piece of your comments.
+/// Deletes a comment: a member's goes into the project's trash, a guest's is gone for good.
 pub async fn delete(comment: &CommentId) -> Result<(), ApiError> {
     let response = http::sent(Request::delete(&format!("{COMMENTS}/{comment}"))).await?;
+
+    http::checked(response, SUBJECT).await?;
+
+    Ok(())
+}
+
+/// Takes a comment out of the trash, back where it was, its words and its replies with it.
+pub async fn restore(comment: &str) -> Result<(), ApiError> {
+    let response = http::sent(Request::post(&format!("{COMMENTS}/{comment}/restore"))).await?;
+
+    http::checked(response, SUBJECT).await?;
+
+    Ok(())
+}
+
+/// Deletes a comment in the trash for good, its replies with it.
+pub async fn purge(comment: &str) -> Result<(), ApiError> {
+    let response = http::sent(Request::post(&format!("{COMMENTS}/{comment}/purge"))).await?;
 
     http::checked(response, SUBJECT).await?;
 

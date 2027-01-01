@@ -167,7 +167,7 @@ fn tell_trashed(
                 vec![idea.id.to_string()],
                 refused,
             ),
-            open_trash,
+            open_trash: Some(open_trash),
         },
     );
 }

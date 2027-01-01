@@ -337,4 +337,13 @@
   .stamp .soon {
     color: var(--alarm);
   }
+
+  .what .comment-told {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: baseline;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
 }

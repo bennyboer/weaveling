@@ -30,6 +30,7 @@ use crate::comments::piece_shown::SeenBy;
 use crate::comments::seen_by;
 use crate::comments::service;
 use crate::comments::thread;
+use crate::comments::trashing::Trashing;
 use crate::comments::under_the_mark;
 use crate::comments::under_the_mark::{MarkedPiece, Marks};
 use crate::members::roles::Roles;
@@ -72,6 +73,8 @@ pub struct CommentsColumn {
     pub(super) writing_for_the_readers: Signal<bool>,
     /// The project a piece's own page lies in; none where the column leads into no project.
     project: StoredValue<Option<String>>,
+    /// How a member's comment goes into the project's trash; none for a guest, whose comment is deleted for good.
+    trashing: StoredValue<Option<Trashing>>,
     /// A piece asked to be shown in the column, as from its mark in the text: the list holding it shows it.
     asked: RwSignal<Option<CommentId>>,
     drafts: Memo<Vec<Comment>>,
@@ -93,7 +96,11 @@ impl CommentsColumn {
             allowed,
             project,
         } = shown;
-        provide_context(thread::Threads::here());
+        let trashing = project
+            .as_deref()
+            .filter(|_| allowed.seeing_others)
+            .map(Trashing::in_project);
+        provide_context(thread::Threads::here(trashing.clone()));
         let comments = commenting.comments;
         let failed = Refused::new();
         let drafts = Memo::new(move |_| comments.with(|comments| listed::drafts_among(comments)));
@@ -122,6 +129,7 @@ impl CommentsColumn {
             drawer,
             allowed,
             writing_for_the_readers: commenting.writing_for_the_readers,
+            trashing: StoredValue::new(trashing),
             project: StoredValue::new(project),
             asked: RwSignal::new(None),
             drafts,
@@ -214,6 +222,33 @@ impl CommentsColumn {
     fn deleted(self, piece: &CommentId) {
         self.comments
             .update(|comments| comments.retain(|held| held.id != *piece));
+    }
+
+    /// Whether a comment given and deleted here goes into the project's trash, rather than being gone for good.
+    pub(super) fn trashes(self) -> bool {
+        self.trashing.with_value(Option::is_some)
+    }
+
+    /// A comment of the column went into the trash: it leaves, and a toast tells it, whose Undo brings it back.
+    fn trashed(self, piece: Comment) {
+        self.deleted(&piece.id);
+        self.trashing.with_value(|trashing| {
+            if let Some(trashing) = trashing {
+                let id = piece.id.clone();
+                trashing.tell("comments-trashed", &id, move || {
+                    self.brought_back(piece.clone())
+                });
+            }
+        });
+    }
+
+    /// A comment taken out of the trash again shows where it was.
+    fn brought_back(self, piece: Comment) {
+        self.comments.update(|comments| {
+            if !comments.iter().any(|held| held.id == piece.id) {
+                comments.push(piece);
+            }
+        });
     }
 
     /// What was asked failed; it shows above the lists until writing begins anew.

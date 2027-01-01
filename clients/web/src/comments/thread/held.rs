@@ -4,6 +4,7 @@ use leptos::prelude::*;
 use crate::comments::followed::Heard;
 use crate::comments::model::{CommentBlock, CommentId, Reply};
 use crate::comments::service;
+use crate::comments::trashing::Trashing;
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::problem::Refused;
 
@@ -12,6 +13,8 @@ use crate::shared::networking::problem::Refused;
 #[derive(Clone, Copy)]
 pub(super) struct Thread {
     pub(super) root: StoredValue<CommentId>,
+    /// How a reply deleted in it goes into the project's trash; none where it is gone for good, as for a guest.
+    trashing: StoredValue<Option<Trashing>>,
     /// Whether its replies were asked for, so it holds them all and takes in what changes.
     pub(super) asked: RwSignal<bool>,
     pub(super) replies: RwSignal<Vec<Reply>>,
@@ -27,8 +30,9 @@ pub(super) struct Thread {
 }
 
 impl Thread {
-    pub(super) fn on(root: CommentId, counted: u32) -> Self {
+    pub(super) fn on(root: CommentId, counted: u32, trashing: Option<Trashing>) -> Self {
         Self {
+            trashing: StoredValue::new(trashing),
             root: StoredValue::new(root),
             asked: RwSignal::new(false),
             replies: RwSignal::new(Vec::new()),
@@ -157,6 +161,35 @@ impl Thread {
     pub(super) fn deleted(self, reply: &CommentId) {
         self.replies
             .update(|replies| replies.retain(|held| held.id != *reply));
+        self.recounted();
+    }
+
+    /// Whether a reply deleted in it goes into the project's trash, rather than being gone for good.
+    pub(super) fn trashes(self) -> bool {
+        self.trashing.with_value(Option::is_some)
+    }
+
+    /// A reply went into the trash: it leaves, and a toast tells it, whose Undo brings it back where it was.
+    pub(super) fn trashed(self, reply: Reply) {
+        self.deleted(&reply.id);
+        self.trashing.with_value(|trashing| {
+            if let Some(trashing) = trashing {
+                let id = reply.id.clone();
+                trashing.tell("comments-reply-trashed", &id, move || {
+                    self.brought_back(reply.clone())
+                });
+            }
+        });
+    }
+
+    /// A reply taken out of the trash again takes its place in the thread, in the order sent.
+    fn brought_back(self, reply: Reply) {
+        self.replies.update(|replies| {
+            if !replies.iter().any(|held| held.id == reply.id) {
+                replies.push(reply);
+                replies.sort_by_key(|held| held.written_at);
+            }
+        });
         self.recounted();
     }
 

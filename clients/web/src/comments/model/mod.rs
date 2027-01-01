@@ -185,6 +185,8 @@ pub struct Comment {
     pub erased: bool,
     /// Whether anyone but its writer replied to it, so who sees it stays as it is.
     pub replied_to_by_others: bool,
+    /// Whether it lies in the trash, kept in its place only for its replies, saying nothing until it is restored.
+    pub in_the_trash: bool,
 }
 
 /// A reply on a comment given, its root, sent at once; threads on a reading copy are flat.
@@ -257,8 +259,9 @@ pub fn to_comment(dto: CommentDTO) -> Result<Comment, ApiError> {
         edited: dto.edited,
         done: dto.done,
         replies: dto.replies,
-        erased: dto.erased,
+        erased: dto.erased || dto.in_the_trash,
         replied_to_by_others: dto.replied_to_by_others,
+        in_the_trash: dto.in_the_trash,
     })
 }
 

@@ -6,6 +6,7 @@ use crate::comments::model::Comment;
 use crate::comments::piece_shown;
 use crate::comments::service;
 use crate::comments::thread;
+use crate::comments::trashing::Trashing;
 use crate::comments::view::CommentsView;
 use crate::comments::view::chosen::Showing;
 use crate::comments::view::told;
@@ -35,6 +36,7 @@ impl ListedPiece {
         let id = move || piece.with_value(|piece| piece.id.clone());
         let listed = shown_in.listed;
         let showing = shown_in.chosen.showing;
+        let trashing = Trashing::here();
 
         Self {
             piece,
@@ -63,11 +65,14 @@ impl ListedPiece {
                 }
             }),
             deleting: Action::new_local(move |_: &()| {
-                let id = id();
+                let (id, trashing) = (id(), trashing.clone());
 
                 async move {
                     if service::delete(&id).await.is_ok() {
                         listed.deleted(&id);
+                        if let Some(trashing) = trashing {
+                            trashing.tell("comments-trashed", &id, || {});
+                        }
                     }
                 }
             }),
@@ -119,21 +124,14 @@ impl ListedPiece {
     /// Under what it says: where it opens, what leads to its page, deleting it, and its mark done.
     pub(super) fn foot(self, opened: AnyView) -> impl IntoView {
         let allowed = self.shown_in.allowed;
-        let (yours, done, asked) = self.piece.with_value(|piece| {
-            (
-                piece.by_you,
-                piece.done,
-                piece_shown::deleting_asked_of(piece),
-            )
-        });
+        let (yours, done) = self.piece.with_value(|piece| (piece.by_you, piece.done));
 
         html::div().class("note-foot").child((
             opened,
             piece_shown::piece_links(self.page(), true),
             move || {
-                (yours || allowed.deleting.get()).then(|| {
-                    piece_shown::deleting_given(&asked, "comments-delete-comment", self.deleting)
-                })
+                (yours || allowed.deleting.get())
+                    .then(|| piece_shown::trashing_given("comments-delete-comment", self.deleting))
             },
             piece_shown::done_mark(done, self.shown_done, self.marking_done, allowed.marking),
         ))

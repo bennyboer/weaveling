@@ -22,6 +22,7 @@ use crate::comments::mentioning::Mentionable;
 use crate::comments::model::Giver;
 use crate::comments::service;
 use crate::comments::thread;
+use crate::comments::trashing::Trashing;
 use crate::comments::view::chosen::{Chosen, Showing};
 use crate::comments::view::listed::{Listed, Paged};
 use crate::comments::view::listed_piece::ListedPiece;
@@ -58,7 +59,9 @@ struct CommentsView {
 
 impl CommentsView {
     fn in_project(project: String) -> Self {
-        provide_context(thread::Threads::here());
+        let trashing = Trashing::in_project(&project);
+        provide_context(trashing.clone());
+        provide_context(thread::Threads::here(Some(trashing)));
         let id = route::project_id(&project);
         Mentionable::provided_for(&id, None);
         let chosen = Chosen::in_project(id.clone());

@@ -61,5 +61,6 @@ fn to_dto(listed: &Listed) -> TrashedDTO {
         title: listed.title.clone(),
         deleted_by: listed.deleted_by.as_ref().map(ToString::to_string),
         until: clock::text::serialize(listed.until),
+        comment: None,
     }
 }

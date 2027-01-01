@@ -16,6 +16,8 @@ pub mod piece_shown;
 pub mod seen_by;
 pub mod service;
 pub mod thread;
+/// A member's comment going into the project's trash, told with a toast that undoes it.
+pub(crate) mod trashing;
 pub mod under_the_mark;
 pub mod view;
 pub mod watching;
