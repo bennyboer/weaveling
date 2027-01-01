@@ -10,9 +10,12 @@ use crate::comments::page;
 use crate::comments::view;
 use crate::shared::browser::route;
 use crate::shell::Viewing;
+use crate::writing::section_shown::ShownIn;
 
 #[component]
 pub fn CommentsPage() -> impl IntoView {
+    crate::writing::section_shown::back_to_the_last_pick(ShownIn::Comments);
+
     project_page::project_page(Viewing::Comments, view::comments_view)
 }
 

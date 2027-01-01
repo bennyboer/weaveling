@@ -14,8 +14,25 @@ use crate::writing::side::Side;
 use crate::writing::structure::Structure;
 use crate::writing::walk::Stop;
 
-/// The name of the section shown in the writing view's address, as in `…/write?section=…`.
+/// The name of the section shown in a view's address, as in `…/write?section=…`.
 const IN_THE_ADDRESS: &str = "section";
+
+/// A view whose path ends in the section it shows: the writing view, or the comments view.
+/// Both keep one pick per project in this browser, so a section picked in one is shown in the other too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShownIn {
+    Writing,
+    Comments,
+}
+
+impl ShownIn {
+    fn at(self, project: &str) -> String {
+        match self {
+            Self::Writing => route::writing(project),
+            Self::Comments => route::comments(project),
+        }
+    }
+}
 
 /// A section the writing view can show alone, with its title and how deep it is nested.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,7 +153,7 @@ impl SectionShown {
 
 /// Shows the whole work in place of the section picked: the pick leaves the address,
 /// which keeps the rest of what it asks for, and this browser forgets it.
-fn showing_the_whole_work() -> impl Fn() {
+pub fn showing_the_whole_work() -> impl Fn() {
     let params = hooks::use_params_map();
     let navigate = hooks::use_navigate();
 
@@ -158,11 +175,11 @@ fn showing_the_whole_work() -> impl Fn() {
     }
 }
 
-/// Where the writing view of a project shows the given section, or the whole work.
-pub fn address(project: &str, section: Option<&SectionId>) -> String {
+/// Where a view of a project shows the given section, or the whole work.
+pub fn address(shown_in: ShownIn, project: &str, section: Option<&SectionId>) -> String {
     match section {
-        Some(section) => format!("{}?{IN_THE_ADDRESS}={section}", route::writing(project)),
-        None => route::writing(project),
+        Some(section) => format!("{}?{IN_THE_ADDRESS}={section}", shown_in.at(project)),
+        None => shown_in.at(project),
     }
 }
 
@@ -172,8 +189,8 @@ fn remembered(project: &str) -> Option<SectionId> {
         .map(SectionId::from)
 }
 
-/// Opening the writing view without a section in its address goes back to the one last picked in this browser.
-pub fn back_to_the_last_pick() {
+/// Opening a view without a section in its address goes back to the one last picked in this browser.
+pub fn back_to_the_last_pick(shown_in: ShownIn) {
     let params = hooks::use_params_map();
     let query = hooks::use_query_map();
     let navigate = hooks::use_navigate();
@@ -189,7 +206,7 @@ pub fn back_to_the_last_pick() {
             let mut asked = query.read_untracked().clone();
             asked.insert(IN_THE_ADDRESS, section.to_string());
             navigate(
-                &format!("{}{}", route::writing(&project), asked.to_query_string()),
+                &format!("{}{}", shown_in.at(&project), asked.to_query_string()),
                 NavigateOptions {
                     replace: true,
                     ..Default::default()
@@ -213,9 +230,9 @@ fn kept_as(project: &str) -> String {
     format!("weaveling.section-shown.{}", route::project_id(project))
 }
 
-/// The path's step after the writing view: a button naming the section shown,
+/// The path's step after a view: a button naming the section shown,
 /// opening a list of the whole work and every section to show instead.
-pub fn switch(project: String) -> impl IntoView {
+pub fn switch(project: String, shown_in: ShownIn) -> impl IntoView {
     let choices = expect_context::<SectionsToShow>();
     let picked = crate::writing::section_shown::picked();
     let disclosure = Disclosure::new();
@@ -241,14 +258,19 @@ pub fn switch(project: String) -> impl IntoView {
                 .attr("aria-label", speech::said("section-shown"))
                 .on(ev::click, move |_| disclosure.close())
                 .child((
-                    crate::writing::section_shown::choice(project, None, picked),
+                    crate::writing::section_shown::choice(project, shown_in, None, picked),
                     move || {
                         choices
                             .choices
                             .get()
                             .into_iter()
                             .map(|choice| {
-                                crate::writing::section_shown::choice(project, Some(choice), picked)
+                                crate::writing::section_shown::choice(
+                                    project,
+                                    shown_in,
+                                    Some(choice),
+                                    picked,
+                                )
                             })
                             .collect_view()
                     },
@@ -260,6 +282,7 @@ pub fn switch(project: String) -> impl IntoView {
 /// One entry of the list: a section, indented as deep as it is nested, or the whole work.
 fn choice(
     project: StoredValue<String>,
+    shown_in: ShownIn,
     choice: Option<Choice>,
     picked: Memo<Option<SectionId>>,
 ) -> impl IntoView {
@@ -270,7 +293,7 @@ fn choice(
         || speech::say("section-shown-whole-work"),
         |choice| choice.title,
     );
-    let href = project.with_value(|project| address(project, section.as_ref()));
+    let href = project.with_value(|project| address(shown_in, project, section.as_ref()));
 
     view! {
         <A
@@ -296,12 +319,17 @@ mod tests {
 
         // expect: the section in the address of the writing view
         assert_eq!(
-            address("loom-project_1", Some(&section)),
+            address(ShownIn::Writing, "loom-project_1", Some(&section)),
             "/projects/loom-project_1/write?section=section_7"
+        );
+        // and: in the comments view's
+        assert_eq!(
+            address(ShownIn::Comments, "loom-project_1", Some(&section)),
+            "/projects/loom-project_1/comments?section=section_7"
         );
         // and: no section for the whole work
         assert_eq!(
-            address("loom-project_1", None),
+            address(ShownIn::Writing, "loom-project_1", None),
             "/projects/loom-project_1/write"
         );
     }

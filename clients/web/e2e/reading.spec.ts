@@ -5427,7 +5427,7 @@ test("the comments view lists what is pending newest first, each told by its kin
   await expect(notes).toHaveCount(2);
 });
 
-test("the comments view narrows to what is about one scene, one section with everything in it, or one copy", async ({
+test("the comments view narrows to one copy, and to a section picked on its path", async ({
   page,
 }) => {
   // given: a copy of a written work, a passage of its first scene and then the whole copy commented on
@@ -5462,37 +5462,62 @@ test("the comments view narrows to what is about one scene, one section with eve
   const pending = commentsView(page)
     .getByRole("group", { name: "Show" })
     .getByRole("button", { name: /^Pending/ });
+  const path = page.getByRole("navigation", { name: "Path" });
+  const sectionShown = path.getByTitle("Section shown");
+  const pageAsked = () =>
+    page.waitForRequest(
+      (request) =>
+        new URL(request.url()).pathname === "/api/comments/on" &&
+        new URL(request.url()).searchParams.has("limit"),
+    );
   await expect(notes).toHaveCount(2);
   await expect(about).toHaveValue("");
+  await expect(sectionShown).toHaveText("The whole work");
 
-  // when: the first scene is chosen
-  await about.selectOption(`scene:${scenes[0]}`);
-  // then: only the passage in it is shown, and counted pending
-  await expect(notes).toHaveCount(1);
-  await expect(notes.nth(0)).toContainText("Which boats?");
-  await expect(pending).toHaveText("Pending · 1");
-
-  // when: the whole section holding it is chosen
-  const morning = await about
-    .locator('optgroup[label="Morning"] option')
-    .first()
-    .getAttribute("value");
-  await about.selectOption(morning!);
-  // then: the passage in its scene is shown, not what is on the whole copy
-  await expect(notes).toHaveCount(1);
-  await expect(notes.nth(0)).toContainText("Which boats?");
+  // then: about offers anything and the copy, none of the work's sections or scenes
+  await expect(about.locator("option")).toHaveText(["Anything", "As written"]);
 
   // when: the copy is chosen
   await about.selectOption({ label: "As written" });
-  // then: everything in it is shown again, and counted pending
+  // then: everything in it is shown, and counted pending
   await expect(notes).toHaveCount(2);
   await expect(pending).toHaveText("Pending · 2");
+
+  // when: the path's section step is opened
+  await sectionShown.click();
+  // then: it offers the whole work and each section, nested as in the work
+  const sections = path.getByRole("navigation", { name: "Section shown" }).getByRole("link");
+  await expect(sections).toHaveText(["The whole work", "Morning", "The market"]);
+
+  // when: the section under the first is picked
+  let asked = pageAsked();
+  await sections.filter({ hasText: "The market" }).click();
+  // then: the address names it, and the server is asked for what lies within it, in the copy still
+  await expect(page).toHaveURL(/\/comments\?section=/);
+  const market = new URL(page.url()).searchParams.get("section");
+  const within = new URL((await asked).url()).searchParams;
+  expect(within.get("within")).toBe(market);
+  expect(within.get("subjects")).toBe(`reading_copy:${copy}`);
+  await expect(sectionShown).toHaveText("The market");
+
+  // when: the comments view is opened again, its address naming no section
+  await page.goto(page.url().split("?")[0]);
+  // then: the section picked is shown again
+  await expect(page).toHaveURL(new RegExp(`section=${market}`));
+  await expect(sectionShown).toHaveText("The market");
+
+  // when: the whole work is picked
+  asked = pageAsked();
+  await sectionShown.click();
+  await sections.filter({ hasText: "The whole work" }).click();
+  // then: the server is asked for everything again
+  expect(new URL((await asked).url()).searchParams.has("within")).toBe(false);
+  await expect(page).toHaveURL(/\/comments$/);
 
   // when: who gave it is looked at
   const by = commentsView(page).getByRole("combobox", { name: /^By/ });
   // then: everyone, and you as the one who gave all of it
   await expect(by.locator("option")).toHaveText(["Everyone", "You"]);
-
   // when: what you gave is chosen
   await by.selectOption({ label: "You" });
   // then: both are yours, and counted pending by the same narrowing

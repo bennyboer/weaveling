@@ -5,15 +5,13 @@ use leptos::{IntoView, ev, html};
 
 use crate::comments::model::Giver;
 use crate::comments::view::chosen::Narrowed;
-use crate::readings::model::WorkOutline;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::speech;
 
-/// The picker narrowing the comments to what is about one thing: a copy, or a section or scene of the work as it reads now.
+/// The picker narrowing the comments to what is about one thing: anything, or one reading copy.
 pub(super) fn about_picker(
     narrowed: RwSignal<Narrowed>,
     copies: LocalResource<HashMap<ReadingCopyId, ListedReadingCopy>>,
-    work: RwSignal<Option<WorkOutline>>,
 ) -> impl IntoView {
     html::label().class("about-picker").child((
         html::span().child(speech::said("comments-about")),
@@ -28,7 +26,6 @@ pub(super) fn about_picker(
                     speech::say("comments-about-anything"),
                 ),
                 move || reading_copy_options(narrowed, copies),
-                move || work.with(|work| work_options(narrowed, work.as_ref())),
             )),
     ))
 }
@@ -76,46 +73,6 @@ pub(super) fn by_name(copies: HashMap<ReadingCopyId, ListedReadingCopy>) -> Vec<
     listed.sort_by(|one, other| one.name.cmp(&other.name));
 
     listed
-}
-
-/// The sections of the work to narrow to, each with its scenes.
-pub(super) fn work_options(
-    narrowed: RwSignal<Narrowed>,
-    work: Option<&WorkOutline>,
-) -> Vec<impl IntoView + use<>> {
-    work.iter()
-        .flat_map(|work| &work.sections)
-        .map(|outlined| {
-            let title = if outlined.title.trim().is_empty() {
-                speech::say("heading-untitled")
-            } else {
-                outlined.title.clone()
-            };
-
-            html::optgroup().label(title).child((
-                about_option(
-                    narrowed,
-                    Narrowed::Section(outlined.section.clone()),
-                    speech::say("comments-about-section"),
-                ),
-                outlined
-                    .scenes
-                    .iter()
-                    .enumerate()
-                    .map(|(at, scene)| {
-                        about_option(
-                            narrowed,
-                            Narrowed::Scene(scene.clone()),
-                            speech::say_with(
-                                "comments-about-scene",
-                                &[("number", (at + 1).to_string().into())],
-                            ),
-                        )
-                    })
-                    .collect::<Vec<_>>(),
-            ))
-        })
-        .collect()
 }
 
 /// The picker narrowing the comments to what one giver gave: everyone, you, or each other who gave any.

@@ -9,8 +9,8 @@ use crate::scenes::model::SceneId;
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
 
-/// Which comments are asked for: in a project, in some reading copies, on some scenes and sections of their text.
-/// Each narrows what the others leave.
+/// Which comments are asked for: in a project, in some reading copies, on some scenes and sections of their text,
+/// within a section of the work. Each narrows what the others leave.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Asked {
     pub project: Option<ProjectId>,
@@ -19,6 +19,8 @@ pub struct Asked {
     pub sections: Vec<SectionId>,
     /// Who gave it, as the comments named them when it listed them.
     pub given_by: Vec<String>,
+    /// On the scenes and sections within this section of the work as it reads now, in a copy or not.
+    pub within: Option<SectionId>,
 }
 
 impl Asked {
@@ -40,7 +42,12 @@ impl Asked {
 
     /// The query it is asked with, as the contract names subjects and places.
     pub(super) fn query(&self) -> String {
-        AskedDTO {
+        let within = self
+            .within
+            .as_ref()
+            .map(|section| format!("&within={section}"))
+            .unwrap_or_default();
+        let asked = AskedDTO {
             project: self.project.as_ref().map(ToString::to_string),
             subjects: self
                 .reading_copies
@@ -59,7 +66,9 @@ impl Asked {
                 .collect(),
             given_by: GiverDTO::listed(&self.given_by.join(",")).unwrap_or_default(),
         }
-        .to_query()
+        .to_query();
+
+        format!("{asked}{within}")
     }
 
     /// The questions it is asked in, none looking on more than the comments looks on at once:
@@ -133,6 +142,18 @@ mod tests {
             asked.query(),
             "project=project_loom&places=section:section_morning,scene:scene_0"
         );
+    }
+
+    #[test]
+    fn the_section_asked_within_follows_the_rest() {
+        // given: a project's comments asked for within a section
+        let asked = Asked {
+            within: Some(SectionId::from("section_morning".to_owned())),
+            ..Asked::in_project(&ProjectId::from("project_loom".to_owned()))
+        };
+
+        // expect: the section named after the project
+        assert_eq!(asked.query(), "project=project_loom&within=section_morning");
     }
 
     #[test]

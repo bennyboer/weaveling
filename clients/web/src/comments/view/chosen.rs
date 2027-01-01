@@ -8,15 +8,13 @@ use crate::outline::model::SectionId;
 use crate::projects::model::ProjectId;
 use crate::readings::model::WorkOutline;
 use crate::readings::reading_copies::ReadingCopyId;
-use crate::scenes::model::SceneId;
 
-/// What the comments shown is about: anything, or one thing, a copy, a section with everything in it, or a scene.
+/// What the comments shown is about: anything, or one reading copy.
+/// Where in the work they are is the section the path shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Narrowed {
     Anything,
     ReadingCopy(ReadingCopyId),
-    Section(SectionId),
-    Scene(SceneId),
 }
 
 impl Narrowed {
@@ -24,22 +22,18 @@ impl Narrowed {
         match self {
             Self::Anything => String::new(),
             Self::ReadingCopy(copy) => format!("copy:{copy}"),
-            Self::Section(section) => format!("section:{section}"),
-            Self::Scene(scene) => format!("scene:{scene}"),
         }
     }
 
     pub(super) fn read(value: &str) -> Self {
         match value.split_once(':') {
             Some(("copy", copy)) => Self::ReadingCopy(ReadingCopyId::from(copy.to_owned())),
-            Some(("section", section)) => Self::Section(SectionId::from(section.to_owned())),
-            Some(("scene", scene)) => Self::Scene(SceneId::from(scene.to_owned())),
             _ => Self::Anything,
         }
     }
 
-    /// Which of the project's comments are paged through: a section with the sections under it and every scene in them.
-    pub(super) fn asked(&self, project: &ProjectId, work: Option<&WorkOutline>) -> Asked {
+    /// Which of the project's comments are paged through.
+    pub(super) fn asked(&self, project: &ProjectId) -> Asked {
         let in_project = Asked::in_project(project);
         match self {
             Self::Anything => in_project,
@@ -47,46 +41,8 @@ impl Narrowed {
                 reading_copies: vec![copy.clone()],
                 ..in_project
             },
-            Self::Scene(scene) => Asked {
-                scenes: vec![scene.clone()],
-                ..in_project
-            },
-            Self::Section(section) => {
-                let (scenes, sections) = held_in(section, work);
-                Asked {
-                    scenes,
-                    sections,
-                    ..in_project
-                }
-            }
         }
     }
-}
-
-/// A section, the sections under it, and every scene in them, as the work reads now.
-pub(super) fn held_in(
-    section: &SectionId,
-    work: Option<&WorkOutline>,
-) -> (Vec<SceneId>, Vec<SectionId>) {
-    let mut scenes = Vec::new();
-    let mut sections = vec![section.clone()];
-    let Some(work) = work else {
-        return (scenes, sections);
-    };
-    let mut outlined = work
-        .sections
-        .iter()
-        .skip_while(|outlined| &outlined.section != section);
-    let Some(top) = outlined.next() else {
-        return (scenes, sections);
-    };
-    scenes.extend(top.scenes.iter().cloned());
-    for under in outlined.take_while(|outlined| outlined.depth > top.depth) {
-        sections.push(under.section.clone());
-        scenes.extend(under.scenes.iter().cloned());
-    }
-
-    (scenes, sections)
 }
 
 /// Which comments the view shows: what is still to be worked through, what is done, or all of it.
@@ -116,13 +72,16 @@ impl Showing {
     }
 }
 
-/// What the view is asked to show: what is pending or done, in which order, about what, seen by whom and by whom.
+/// What the view is asked to show: what is pending or done, in which order, about what, where in the work,
+/// seen by whom and by whom.
 #[derive(Clone, Copy)]
 pub(super) struct Chosen {
     pub(super) project: StoredValue<ProjectId>,
     pub(super) showing: RwSignal<Showing>,
     pub(super) newest_first: RwSignal<bool>,
     pub(super) narrowed: RwSignal<Narrowed>,
+    /// The section the path shows, whose scenes and sections the comments are on; the whole work while none is.
+    pub(super) section: Memo<Option<SectionId>>,
     pub(super) by: RwSignal<Option<String>>,
     /// Who the comments shown is seen by; anyone while nobody is chosen.
     pub(super) seen_by: RwSignal<Option<SeenBy>>,
@@ -137,6 +96,7 @@ impl Chosen {
             showing: RwSignal::new(Showing::Pending),
             newest_first: RwSignal::new(true),
             narrowed: RwSignal::new(Narrowed::Anything),
+            section: crate::writing::section_shown::picked(),
             by: RwSignal::new(None),
             seen_by: RwSignal::new(None),
             work: RwSignal::new(None),
@@ -146,15 +106,13 @@ impl Chosen {
     /// Which of the project's comments are asked for, as chosen and as the work reads now.
     pub(super) fn asked(self) -> Asked {
         let given_by = self.by.get().into_iter().collect();
-        let narrowed = self.project.with_value(|project| {
-            self.work.with(|work| {
-                self.narrowed
-                    .with(|narrowed| narrowed.asked(project, work.as_ref()))
-            })
-        });
+        let narrowed = self
+            .project
+            .with_value(|project| self.narrowed.with(|narrowed| narrowed.asked(project)));
 
         Asked {
             given_by,
+            within: self.section.get(),
             ..narrowed
         }
     }
@@ -184,6 +142,7 @@ impl Chosen {
         self.showing.track();
         self.newest_first.track();
         self.narrowed.track();
+        self.section.track();
         self.by.track();
         self.seen_by.track();
     }
@@ -199,8 +158,6 @@ mod tests {
         let narrowings = [
             Narrowed::Anything,
             Narrowed::ReadingCopy(ReadingCopyId::from("r".to_owned())),
-            Narrowed::Section(SectionId::from("s".to_owned())),
-            Narrowed::Scene(SceneId::from("c".to_owned())),
         ];
 
         // expect: each is read back as it was

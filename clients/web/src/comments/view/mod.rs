@@ -25,11 +25,13 @@ use crate::comments::thread;
 use crate::comments::view::chosen::{Chosen, Showing};
 use crate::comments::view::listed::{Listed, Paged};
 use crate::comments::view::listed_piece::ListedPiece;
+use crate::readings::model::WorkOutline;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::shared::browser::route;
 use crate::shared::components::blocks;
 use crate::shared::components::blocks::PageFrame;
 use crate::speech;
+use crate::writing::section_shown::{Choice, SectionsToShow};
 
 /// The comments view: every piece submitted in the project, in every copy, newest first unless asked,
 /// what is pending unless asked, a page at a time; each with who gave it, when, in which copy and on what,
@@ -88,8 +90,34 @@ impl CommentsView {
         shown.ask_afresh_once_chosen();
         shown.follow_what_is_heard();
         crate::comments::view::read_into(&id, chosen.work);
+        shown.tell_the_sections_to_show();
 
         shown
+    }
+
+    /// Tells the path which sections the work holds, so its step can offer each to narrow to.
+    /// A section picked that the work turns out not to hold is let go, and the whole work shown.
+    /// Once the view is left, the path is told there are none.
+    fn tell_the_sections_to_show(self) {
+        let to_show = expect_context::<SectionsToShow>();
+        let whole_work = crate::writing::section_shown::showing_the_whole_work();
+        let (work, section) = (self.chosen.work, self.chosen.section);
+
+        Effect::new(move |_| {
+            work.with(|work| {
+                let Some(work) = work else {
+                    return;
+                };
+                to_show.tell(crate::comments::view::choices_in(work));
+                let held = section
+                    .get()
+                    .is_none_or(|section| work.sections.iter().any(|one| one.section == section));
+                if !held {
+                    whole_work();
+                }
+            });
+        });
+        on_cleanup(move || to_show.forget());
     }
 
     fn ask(self, paged: Paged) {
@@ -189,7 +217,7 @@ impl CommentsView {
         let newest_first = self.chosen.newest_first;
 
         html::div().class("narrowing").child((
-            pickers::about_picker(self.chosen.narrowed, self.copies, self.chosen.work),
+            pickers::about_picker(self.chosen.narrowed, self.copies),
             crate::comments::seen_by::picker(self.chosen.seen_by, false),
             pickers::giver_picker(self.chosen.by, self.givers),
             html::button()
@@ -239,6 +267,21 @@ impl CommentsView {
             .on(ev::click, move |_| self.ask(Paged::More))
             .child(speech::said("comments-show-more"))
     }
+}
+
+/// The sections of the work to narrow to, in reading order, each as deep as it is nested.
+fn choices_in(work: &WorkOutline) -> Vec<Choice> {
+    work.sections
+        .iter()
+        .map(|outlined| Choice {
+            section: outlined.section.clone(),
+            title: match outlined.title.trim() {
+                "" => speech::say("heading-untitled"),
+                _ => outlined.title.clone(),
+            },
+            depth: usize::from(outlined.depth),
+        })
+        .collect()
 }
 
 /// What the view says when it shows nothing: none given at all yet, and how to get some; or nothing left to do; or nothing done yet.

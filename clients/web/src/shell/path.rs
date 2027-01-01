@@ -12,6 +12,7 @@ use crate::shared::components::icons::Icon;
 use crate::shell;
 use crate::shell::Views;
 use crate::speech;
+use crate::writing::section_shown::ShownIn;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Label {
@@ -20,7 +21,7 @@ enum Label {
     View(&'static str),
     Project(String),
     Idea(String),
-    SectionShown(String),
+    SectionShown(String, ShownIn),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,7 +127,7 @@ fn step(crumb: Crumb, here: bool, folded: bool, views: Option<Views>) -> impl In
         .flatten();
     let leads_to = crumb.leads_to.clone();
     let section_shown = match &crumb.label {
-        Label::SectionShown(project) => Some(project.clone()),
+        Label::SectionShown(project, shown_in) => Some((project.clone(), *shown_in)),
         _ => None,
     };
     let named = move || {
@@ -142,7 +143,9 @@ fn step(crumb: Crumb, here: bool, folded: bool, views: Option<Views>) -> impl In
     };
 
     let shown = match (section_shown, switching, leads_to, here) {
-        (Some(project), _, _, _) => crate::writing::section_shown::switch(project).into_any(),
+        (Some((project, shown_in)), _, _, _) => {
+            crate::writing::section_shown::switch(project, shown_in).into_any()
+        }
         (None, Some(views), _, _) => shell::views_switch(views, here).into_any(),
         (None, None, _, true) => html::span()
             .attr("aria-current", "page")
@@ -174,7 +177,7 @@ fn named(label: &Label) -> String {
             .name()
             .unwrap_or_else(|| route::named(segment)),
         Label::Idea(segment) => route::named(segment),
-        Label::SectionShown(_) => speech::say("section-shown"),
+        Label::SectionShown(..) => speech::say("section-shown"),
     }
 }
 
@@ -266,7 +269,7 @@ fn in_a_project(project: &str, rest: &[&str]) -> Vec<Crumb> {
         ["write"] => vec![
             Crumb::view("view-write", Some(route::writing(project))),
             Crumb {
-                label: Label::SectionShown(project.to_owned()),
+                label: Label::SectionShown(project.to_owned(), ShownIn::Writing),
                 leads_to: None,
             },
         ],
@@ -282,7 +285,13 @@ fn in_a_project(project: &str, rest: &[&str]) -> Vec<Crumb> {
         ["board"] => vec![Crumb::view("view-board", None)],
         ["outline"] => vec![Crumb::view("view-outline", None)],
         ["ideas"] => vec![Crumb::view("view-ideas", None)],
-        ["comments"] => vec![Crumb::view("view-comments", None)],
+        ["comments"] => vec![
+            Crumb::view("view-comments", Some(route::comments(project))),
+            Crumb {
+                label: Label::SectionShown(project.to_owned(), ShownIn::Comments),
+                leads_to: None,
+            },
+        ],
         ["comments", _] => vec![
             Crumb::view("view-comments", Some(route::comments(project))),
             Crumb::said("comments-piece", None),
@@ -550,7 +559,25 @@ mod tests {
                     leads_to: Some(route::writing("loom-project_1")),
                 },
                 Crumb {
-                    label: Label::SectionShown("loom-project_1".to_owned()),
+                    label: Label::SectionShown("loom-project_1".to_owned(), ShownIn::Writing),
+                    leads_to: None,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn the_comments_view_ends_its_path_in_the_section_shown() {
+        // expect: the comments view leads back to all of them, and the section shown is where one is
+        assert_eq!(
+            crumbs_of("/projects/loom-project_1/comments")[2..],
+            [
+                Crumb {
+                    label: Label::View("view-comments"),
+                    leads_to: Some(route::comments("loom-project_1")),
+                },
+                Crumb {
+                    label: Label::SectionShown("loom-project_1".to_owned(), ShownIn::Comments),
                     leads_to: None,
                 },
             ]

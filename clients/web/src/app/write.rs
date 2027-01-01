@@ -10,6 +10,7 @@ use crate::members::roles::Roles;
 use crate::scenes::model::SceneId;
 use crate::shared::browser::route;
 use crate::shell::Viewing;
+use crate::writing::section_shown::ShownIn;
 use crate::writing::side::Side;
 
 #[component]
@@ -47,7 +48,7 @@ fn writing_on(side: Side) -> impl IntoView {
     let asset = StoredValue::new(untrack(|| hooks::use_query_map().read().get("asset")));
 
     if side == Side::Work {
-        crate::writing::section_shown::back_to_the_last_pick();
+        crate::writing::section_shown::back_to_the_last_pick(ShownIn::Writing);
     }
     let roles = expect_context::<Roles>();
 
