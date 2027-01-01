@@ -218,7 +218,7 @@ pub fn router(comments: CommentsCore) -> Routes {
 }
 
 /// Which comments are asked for, as `AskedDTO` tells it: `project=`, `subjects=`, `places=` and `given_by=`, each narrowing the others;
-/// and, if asked, only what lies within a section of the project's work, only what is pending or done,
+/// and, if asked, only what lies within a part of the project's work, only what is pending or done,
 /// only what is seen by the readers or the members, a page at a time.
 #[derive(Deserialize)]
 struct AskedFor {
@@ -267,7 +267,7 @@ impl AskedFor {
         if self.within.is_some() && self.project.is_none() {
             return Err(Problem::rejected(
                 refused::WITHIN_NO_PROJECT,
-                "comments are asked for within a section of a project's work, and the project is named",
+                "comments are asked for within a part of a project's work, and the project is named",
             ));
         }
 
