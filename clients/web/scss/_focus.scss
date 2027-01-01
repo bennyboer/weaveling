@@ -61,7 +61,8 @@ body.focused {
   .status-bar:hover,
   .status-note:hover,
   .status-note:has(:focus-visible),
-  &:has(.status-bar:hover) .status-note {
+  &:has(.status-bar:hover) .status-note,
+  &:has(.status-note:hover) .status-bar {
     opacity: 1;
   }
 }

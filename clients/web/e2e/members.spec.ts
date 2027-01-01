@@ -612,13 +612,13 @@ test("on a phone the members are in the More menu, not beside the project's name
 
   // when: it is opened
   await page.goto(`/projects/${project}/write`);
-  await expect(page.getByRole("button", { name: "More" })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("button", { name: "More" })).toBeVisible();
 
   // then: no members or sharing show beside its name
   await expect(page.locator(".masthead .stack")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
   // when: the more menu is opened and members chosen
-  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("banner").getByRole("button", { name: "More" }).click();
   const menu = page.getByRole("dialog", { name: "More" });
   await expect(menu.getByRole("heading", { name: "This project" })).toBeVisible();
   await menu.getByRole("link", { name: "Members" }).click();
@@ -834,7 +834,7 @@ test("on a phone, Share is in the More menu and the dialog fits the screen", asy
   ]);
 
   // when: share is chosen from the more menu
-  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("banner").getByRole("button", { name: "More" }).click();
   await page.getByRole("dialog", { name: "More" }).getByRole("button", { name: "Share" }).click();
 
   // then: the menu closes and the dialog fits the screen

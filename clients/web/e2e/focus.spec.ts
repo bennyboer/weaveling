@@ -122,8 +122,11 @@ test("the status bar fades back until it is hovered", async ({ page }) => {
   await expect.poll(() => opacityOf(page, ".status-bar")).toBeLessThan(0.5);
   await expect.poll(() => opacityOf(page, ".status-note")).toBeLessThan(0.5);
 
-  // when: it is hovered
-  await page.getByRole("contentinfo", { name: "Status" }).hover();
+  // when: the middle of it is hovered, where its note lies
+  const bar = (await page
+    .getByRole("contentinfo", { name: "Status" })
+    .boundingBox())!;
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
 
   // then: it shows plainly
   await expect.poll(() => opacityOf(page, ".status-bar")).toBe(1);
