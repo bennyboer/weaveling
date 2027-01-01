@@ -57,7 +57,7 @@ impl GivenList {
             let Some(asked) = self.column.asked.get() else {
                 return;
             };
-            let done = self.pieces.with_untracked(|pieces| {
+            let done = self.column.given.with_untracked(|pieces| {
                 pieces
                     .iter()
                     .find(|piece| piece.id == asked)

@@ -124,15 +124,29 @@ impl FeedbackColumn {
     pub(super) fn point_at_what_is_asked(self) {
         Effect::new(move |_| {
             if let Some(piece) = self.asked.get() {
+                self.show_whoever_sees(&piece);
                 crate::feedback::column::following::pointed_at_once_drawn(piece, DRAWN_WITHIN);
             }
         });
     }
 
+    /// A piece asked for that the picker narrowed away is shown anyway: the column shows every comment again.
+    fn show_whoever_sees(self, piece: &FeedbackId) {
+        let narrowed_away = self
+            .shown
+            .with_untracked(|shown| shown.iter().all(|shown| &shown.id != piece))
+            && self
+                .given
+                .with_untracked(|given| given.iter().any(|given| &given.id == piece));
+        if narrowed_away {
+            self.seen_by.set(None);
+        }
+    }
+
     /// Paints the passages of the drafts, the members' comments not done and done,
     /// and the comments for the readers in the text, each in the colour of who sees it.
     pub(super) fn mark_in_the_text(self) {
-        let given = self.given;
+        let given = self.shown;
         let members = Memo::new(move |_| {
             given.with(|given| listed::given_among(given, FeedbackKind::Comment))
         });

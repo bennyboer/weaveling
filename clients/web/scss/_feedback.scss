@@ -1383,6 +1383,28 @@ body.focused {
   }
 }
 
+/* Narrowing the comments shown to those seen by someone, in the column's head. */
+.seen-by-picker {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font: 400 0.8rem/1 var(--reading);
+  color: var(--muted);
+  white-space: nowrap;
+
+  select {
+    min-height: 1.9rem;
+    max-width: 11rem;
+    padding: 0 0.4rem;
+    border: 1px solid var(--line);
+    border-radius: 0.375rem;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+  }
+}
+
 /* Who sees a comment, in its colour: teal for the readers, amber for the members. */
 .seen-mark {
   --seen: var(--accent);
@@ -1392,6 +1414,7 @@ body.focused {
   background: color-mix(in srgb, var(--seen) 16%, transparent);
   color: var(--ink);
   font: 500 0.6875rem/1.4 var(--reading);
+  white-space: nowrap;
 
   &.readers {
     --seen: var(--remark);

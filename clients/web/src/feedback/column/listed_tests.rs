@@ -130,6 +130,54 @@ fn a_guest_never_finds_a_comment_for_the_readers_done() {
 }
 
 #[test]
+fn comments_are_narrowed_to_those_seen_by_whoever_is_chosen() {
+    // given: a comment for the readers, one for the members, and a guest's own
+    let pieces = [
+        a_piece("readers", FeedbackKind::Remark),
+        a_piece("members", FeedbackKind::Comment),
+        Feedback {
+            by_a_guest: true,
+            by_you: true,
+            ..a_piece("own", FeedbackKind::Comment)
+        },
+    ];
+
+    // expect: each choice keeps only those it names, and none keeps all
+    assert_eq!(
+        named(&listed::seen_by_among(&pieces, Some(SeenBy::TheReaders))),
+        ["readers"]
+    );
+    assert_eq!(
+        named(&listed::seen_by_among(&pieces, Some(SeenBy::TheMembers))),
+        ["members"]
+    );
+    assert_eq!(
+        named(&listed::seen_by_among(
+            &pieces,
+            Some(SeenBy::YouAndTheAuthors)
+        )),
+        ["own"]
+    );
+    assert_eq!(
+        named(&listed::seen_by_among(&pieces, None)),
+        ["readers", "members", "own"]
+    );
+}
+
+#[test]
+fn who_sees_a_comment_is_read_back_from_what_it_is_called() {
+    // expect: each is read back from what it is called, and nothing from anything else
+    for seen in [
+        SeenBy::TheReaders,
+        SeenBy::TheMembers,
+        SeenBy::YouAndTheAuthors,
+    ] {
+        assert_eq!(SeenBy::read(seen.called()), Some(seen));
+    }
+    assert_eq!(SeenBy::read(""), None);
+}
+
+#[test]
 fn a_comment_names_who_sees_it() {
     // given: a comment for the readers, one for the members, and a guest's own
     let readers = a_piece("readers", FeedbackKind::Remark);

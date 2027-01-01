@@ -3686,6 +3686,74 @@ test("comments for the readers and for the members stand in one list, each namin
   );
 });
 
+test("the comments are narrowed to those seen by the readers or by the members, in the column and in the text", async ({
+  page,
+}) => {
+  // given: a copy of a written work, a comment for the readers and one for the members on the same passage
+  await aCopyOfAWorkWritten(page, "ReadingSeenBy");
+  const copy = new URL(page.url()).pathname.split("/").pop();
+  const lastScene = await work(page).locator(".scene").last().getAttribute("data-scene");
+  const given = (id: string, kind: string, text: string) => ({
+    id,
+    about: {
+      kind: "reading_copy",
+      reading_copy: copy,
+      place: { kind: "passage", scene: lastScene, block_path: [0], from: 0, to: 9, quote: "Everybody" },
+    },
+    kind,
+    comment: [{ kind: "paragraph", runs: [{ kind: "text", text }] }],
+    draft: false,
+    by_you: false,
+    written_by: kind === "remark" ? "Ada" : "Hedy",
+    written_at: "2026-12-17T10:00:00Z",
+    submitted_at: "2026-12-17T10:05:00Z",
+    done: false,
+  });
+  await page.route(
+    (url) => url.pathname === "/api/feedback/on",
+    (route) =>
+      route.fulfill({
+        json: [
+          given("feedback_ada", "remark", "Read this closely."),
+          given("feedback_hedy", "comment", "Slow start."),
+        ],
+      }),
+  );
+  await page.reload();
+  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
+    await feedbackTab(page).click();
+  }
+  const painted = (name: string) =>
+    page.evaluate((name) => CSS.highlights.get(name)?.size ?? 0, name);
+
+  // then: the column's head offers who the comments are seen by, anyone at first
+  const seenBy = page.getByRole("combobox", { name: /^Seen by/ });
+  await expect(seenBy.locator("option")).toHaveText(["Anyone", "The readers", "The members"]);
+  await expect(seenBy).toHaveValue("");
+  const given_ = feedback(page).getByRole("region", { name: "Feedback given" });
+  await expect(given_.getByRole("heading")).toHaveText("Feedback · 2");
+
+  // when: those seen by the readers are chosen
+  await seenBy.selectOption("readers");
+
+  // then: only the one for the readers is listed and painted in the text
+  await expect(given_.getByRole("heading")).toHaveText("Feedback · 1");
+  await expect(given_).toContainText("Read this closely.");
+  await expect(given_).not.toContainText("Slow start.");
+  await expect.poll(() => painted("feedback-remark")).toBe(1);
+  await expect.poll(() => painted("feedback-given")).toBe(0);
+
+  // when: those seen by the members are chosen
+  await seenBy.selectOption("members");
+
+  // then: only the one for the members is listed and painted in the text
+  await expect(given_.getByRole("heading")).toHaveText("Feedback · 1");
+  await expect(given_).toContainText("Slow start.");
+  await expect(given_).not.toContainText("Read this closely.");
+  await expect.poll(() => painted("feedback-remark")).toBe(0);
+  await expect.poll(() => painted("feedback-given")).toBe(1);
+});
+
 test("an author comments on a section for the readers from its comment button, kept as a remark there", async ({
   page,
 }) => {

@@ -31,7 +31,7 @@ impl SeenBy {
         }
     }
 
-    fn said(self) -> &'static str {
+    pub(crate) fn said(self) -> &'static str {
         match self {
             Self::TheReaders => "feedback-seen-by-readers",
             Self::TheMembers => "feedback-seen-by-members",
@@ -39,20 +39,27 @@ impl SeenBy {
         }
     }
 
-    /// The class the badge is coloured by, as the column colours who sees a comment.
-    fn class(self) -> &'static str {
+    /// What it is called in a class and in a picker's value.
+    pub(crate) fn called(self) -> &'static str {
         match self {
-            Self::TheReaders => "seen-mark readers",
-            Self::TheMembers => "seen-mark members",
-            Self::YouAndTheAuthors => "seen-mark you-and-the-authors",
+            Self::TheReaders => "readers",
+            Self::TheMembers => "members",
+            Self::YouAndTheAuthors => "you-and-the-authors",
         }
+    }
+
+    /// Who sees a comment, as it is called; nobody named where it is called nothing known.
+    pub(crate) fn read(called: &str) -> Option<Self> {
+        [Self::TheReaders, Self::TheMembers, Self::YouAndTheAuthors]
+            .into_iter()
+            .find(|seen| seen.called() == called)
     }
 }
 
 /// The badge naming who sees a comment, beside who wrote it or on a draft.
 pub(crate) fn seen_mark(seen: SeenBy) -> impl IntoView {
     html::span()
-        .class(seen.class())
+        .class(format!("seen-mark {}", seen.called()))
         .attr("title", speech::said("feedback-seen-by"))
         .child(speech::said(seen.said()))
 }

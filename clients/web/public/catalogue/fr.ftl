@@ -496,6 +496,7 @@ feedback-comment-on-this-scene = Commenter cette scène
 feedback-comment-on-passage = Commenter
 feedback-new-draft = Un nouveau brouillon
 feedback-seen-by = Visible par
+feedback-seen-by-anyone = Tout le monde
 feedback-seen-by-members = Les membres
 feedback-seen-by-readers = Les lecteurs
 feedback-seen-by-you-and-the-authors = Vous et les auteurs

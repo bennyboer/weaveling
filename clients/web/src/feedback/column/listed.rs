@@ -1,4 +1,5 @@
 use crate::feedback::model::{Feedback, FeedbackId, FeedbackKind};
+use crate::feedback::piece_shown::SeenBy;
 
 /// Your drafts among the feedback held.
 pub(super) fn drafts_among(feedback: &[Feedback]) -> Vec<Feedback> {
@@ -14,6 +15,15 @@ pub(super) fn given(feedback: &[Feedback]) -> Vec<Feedback> {
     feedback
         .iter()
         .filter(|piece| !piece.draft)
+        .cloned()
+        .collect()
+}
+
+/// The pieces seen by whoever is chosen, all of them where nobody is.
+pub(super) fn seen_by_among(pieces: &[Feedback], seen: Option<SeenBy>) -> Vec<Feedback> {
+    pieces
+        .iter()
+        .filter(|piece| seen.is_none_or(|seen| SeenBy::of(piece) == seen))
         .cloned()
         .collect()
 }

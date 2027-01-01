@@ -26,6 +26,8 @@ use leptos::{IntoView, ev, html};
 
 use crate::feedback::column::commenting::Writing;
 use crate::feedback::model::{About, Feedback, FeedbackId, ReadingCopyPlace};
+use crate::feedback::piece_shown::SeenBy;
+use crate::feedback::seen_by;
 use crate::feedback::service;
 use crate::feedback::thread;
 use crate::feedback::under_the_mark;
@@ -74,6 +76,10 @@ pub struct FeedbackColumn {
     asked: RwSignal<Option<FeedbackId>>,
     drafts: Memo<Vec<Feedback>>,
     given: Memo<Vec<Feedback>>,
+    /// Who the comments shown are narrowed to, as the column's picker chose; anyone while nobody is.
+    seen_by: RwSignal<Option<SeenBy>>,
+    /// The comments given that are seen by whoever is chosen.
+    shown: Memo<Vec<Feedback>>,
     submitting: Action<(), ()>,
 }
 
@@ -91,6 +97,8 @@ impl FeedbackColumn {
         let feedback = commenting.feedback;
         let failed = Refused::new();
         let drafts = Memo::new(move |_| feedback.with(|feedback| listed::drafts_among(feedback)));
+        let given = Memo::new(move |_| feedback.with(|feedback| listed::given(feedback)));
+        let seen_by = RwSignal::new(None);
         let submitting = Action::new_local(move |_: &()| {
             let shown: Vec<FeedbackId> = drafts.with_untracked(|drafts| listed::ids_of(drafts));
 
@@ -117,7 +125,11 @@ impl FeedbackColumn {
             project: StoredValue::new(project),
             asked: RwSignal::new(None),
             drafts,
-            given: Memo::new(move |_| feedback.with(|feedback| listed::given(feedback))),
+            given,
+            seen_by,
+            shown: Memo::new(move |_| {
+                given.with(|given| listed::seen_by_among(given, seen_by.get()))
+            }),
             submitting,
         };
         column.forget_what_failed_once_writing();
@@ -134,9 +146,9 @@ impl FeedbackColumn {
         self.drafts
     }
 
-    /// The comments everyone submitted, done or not, whoever sees them.
-    fn given(self) -> Memo<Vec<Feedback>> {
-        self.given
+    /// The comments everyone submitted, done or not, seen by whoever is chosen.
+    fn shown(self) -> Memo<Vec<Feedback>> {
+        self.shown
     }
 
     /// Whether nothing is said about the copy yet, and nothing is being written.
@@ -236,7 +248,13 @@ impl FeedbackColumn {
                     id: FEEDBACK,
                     named: speech::said("feedback").into(),
                     called: "feedback",
-                    head: html::p().class("tally").child(speech::said("feedback")),
+                    head: (
+                        html::p().class("tally").child(speech::said("feedback")),
+                        move || {
+                            (!self.given.with(Vec::is_empty))
+                                .then(|| seen_by::picker(self.seen_by, !self.allowed.seeing_others))
+                        },
+                    ),
                     body: self.body(nothing_said),
                 },
             ),
@@ -264,7 +282,7 @@ impl FeedbackColumn {
             move || {
                 any_given
                     .get()
-                    .then(|| given_list::given_feedback(self.given(), self))
+                    .then(|| given_list::given_feedback(self.shown(), self))
             },
         )
     }
@@ -272,7 +290,7 @@ impl FeedbackColumn {
     /// The card on the comments marked in the text, leading to each in the column.
     fn card_on_the_marks(self) -> impl IntoView {
         let marked = move || {
-            let pieces: Vec<Feedback> = self.given.get_untracked();
+            let pieces: Vec<Feedback> = self.shown.get_untracked();
 
             pieces
                 .into_iter()
