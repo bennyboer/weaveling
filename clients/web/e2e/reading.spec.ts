@@ -3559,17 +3559,6 @@ test("its writer changes who sees a comment given, either way, until someone els
   await aDraftOn(page, { kind: "whole" }, "Check the tides.");
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
-  const [given] = (await submitted.json()) as { id: string; visibility: string }[];
-  // and: the server answering a change of who sees it, as it does not know it yet
-  const asked: string[] = [];
-  await page.route(
-    (url) => url.pathname === `/api/comments/${given.id}/visibility`,
-    (route) => {
-      const { visibility } = route.request().postDataJSON();
-      asked.push(visibility);
-      return route.fulfill({ json: { ...given, visibility } });
-    },
-  );
   await page.reload();
   await commentsOpened(page);
   const note = commentsColumn(page)
@@ -3584,10 +3573,16 @@ test("its writer changes who sees a comment given, either way, until someone els
   // when: only me is chosen
   await seenBy.selectOption({ label: "Only me" });
 
-  // then: it is asked for, and the comment is seen only by its writer, grey and dashed
-  await expect.poll(() => asked).toEqual(["private"]);
+  // then: the comment is seen only by its writer, grey and dashed, and the server keeps it so
   await expect(note).toHaveClass(/only-me/);
   await expect(note.locator(".seen-mark")).toHaveText("Only me");
+  await expect
+    .poll(async () =>
+      (
+        await (await page.request.get(`${API}/comments/on?subjects=reading_copy:${copy}`)).json()
+      ).map((piece: { visibility: string }) => piece.visibility),
+    )
+    .toEqual(["private"]);
 
   // when: someone else replied to it
   await page.route(

@@ -16,9 +16,10 @@ use axum::http::StatusCode;
 use axum::routing;
 use axum::{Extension, Json};
 use comments_contract::{
-    AboutDTO, AskedDTO, CommentCountDTO, CommentDTO, DraftCommentRequest, GiverDTO, ListedGiverDTO,
-    MentionableDTO, MentionableQuery, PendingDTO, PlaceDTO, RewriteCommentRequest, SubjectDTO,
-    SubmitDraftsRequest, UnknownKind, VisibilityDTO, WatchingDTO, order, refused, seen_by, status,
+    AboutDTO, AskedDTO, ChangeVisibilityRequest, CommentCountDTO, CommentDTO, DraftCommentRequest,
+    GiverDTO, ListedGiverDTO, MentionableDTO, MentionableQuery, PendingDTO, PlaceDTO,
+    RewriteCommentRequest, SubjectDTO, SubmitDraftsRequest, UnknownKind, VisibilityDTO,
+    WatchingDTO, order, refused, seen_by, status,
 };
 use comments_core::{
     Asked, CommentsCore, CommentsError, InvalidCommentText, Order, Page, ProjectLink, SectionLink,
@@ -176,6 +177,14 @@ pub fn router(comments: CommentsCore) -> Routes {
         .route(
             "/comments/{comments}/text",
             routing::put(rewrite),
+            RouteOptions {
+                admitted: &[SignedIn, Guest],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/comments/{comments}/visibility",
+            routing::put(visibility_changed),
             RouteOptions {
                 admitted: &[SignedIn, Guest],
                 limit: TimeLimit::default(),
@@ -642,6 +651,20 @@ async fn rewrite(
     Ok(Json(transformer::to_dto(&rewritten, &agent)))
 }
 
+async fn visibility_changed(
+    State(comments): State<CommentsCore>,
+    Extension(agent): Extension<Agent>,
+    Path(id): Path<String>,
+    Json(asked): Json<ChangeVisibilityRequest>,
+) -> Result<Json<CommentDTO>, Problem> {
+    let changed = comments
+        .change_visibility(&id, transformer::visibility_of(asked.visibility), &agent)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(Json(transformer::to_dto(&changed, &agent)))
+}
+
 async fn marked_done(
     State(comments): State<CommentsCore>,
     Extension(agent): Extension<Agent>,
@@ -718,6 +741,12 @@ pub(crate) fn problem_of(refusal: CommentsError) -> Problem {
             .with("max", comments_core::COUNTED_AT_ONCE),
         CommentsError::ReadingCopyClosed => Problem::refused(refused::READING_COPY_CLOSED, refusal),
         CommentsError::ReplyNotMarked => Problem::refused(refused::REPLY_NOT_MARKED, refusal),
+        CommentsError::RepliedToByOthers => {
+            Problem::refused(refused::REPLIED_TO_BY_OTHERS, refusal)
+        }
+        CommentsError::ReplyFollowsItsThread => {
+            Problem::refused(refused::REPLY_FOLLOWS_ITS_THREAD, refusal)
+        }
         CommentsError::RepliesSentAtOnce => Problem::rejected(refused::SUBJECT_UNKNOWN, refusal),
         CommentsError::MentionUnknown => Problem::rejected(refused::MENTION_UNKNOWN, refusal),
         CommentsError::ReadingCopyUnknown => {

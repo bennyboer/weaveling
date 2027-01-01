@@ -302,10 +302,7 @@ impl CommentsCore {
                     thread_passage: root.about.passage().map(str::to_owned),
                     project: root.project,
                     to: root.id,
-                    visibility: match root.visibility {
-                        Visibility::Private => Visibility::Private,
-                        Visibility::Members | Visibility::Readers => Visibility::Members,
-                    },
+                    visibility: crate::comments::seeing::of_a_reply_to(root.visibility),
                     text: comment,
                     mentioned_as_guests,
                     submission,

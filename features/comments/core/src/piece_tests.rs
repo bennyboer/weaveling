@@ -1058,3 +1058,95 @@ fn a_piece_submitted_carries_its_submission() {
         }]
     );
 }
+
+/// Who is to see a piece from now on, as its writer changes it on the piece itself.
+fn seen_by(to: Visibility) -> CommentCommand {
+    CommentCommand::ChangeVisibility {
+        to,
+        as_its_thread: false,
+        mentioned_as_guests: None,
+        thread_passage: None,
+    }
+}
+
+#[test]
+fn a_comment_widened_from_its_writer_alone_tells_whoever_it_mentions_as_if_it_were_new() {
+    // given: ada's comment for herself alone, mentioning bea, submitted
+    let given = decided(
+        &a_draft_for_ada_alone(),
+        CommentCommand::Submit {
+            mentioned_as_guests: None,
+            submission: crate::piece_tests::a_submission(),
+        },
+        &ada(),
+    )
+    .expect("submitting should succeed");
+
+    // when: she widens it to the members
+    let widening = given
+        .decide(seen_by(Visibility::Members), &ada())
+        .expect("widening should succeed");
+
+    // then: it is seen by the members, and bea is told
+    assert_eq!(
+        widening.first(),
+        Some(&CommentEvent::VisibilityChanged(Visibility::Members))
+    );
+    assert_eq!(readers_told(&widening), readers(&["account_bea"]));
+}
+
+#[test]
+fn a_comment_narrowed_or_widened_among_others_tells_nobody_and_the_same_again_changes_nothing() {
+    // given: ada's comment for the members, submitted
+    let given = given();
+
+    // when: she narrows it to herself alone, widens it to the readers, and keeps it for the members
+    let narrowing = given
+        .decide(seen_by(Visibility::Private), &ada())
+        .expect("narrowing should succeed");
+    let widening = given
+        .decide(seen_by(Visibility::Readers), &ada())
+        .expect("widening should succeed");
+    let kept = given
+        .decide(seen_by(Visibility::Members), &ada())
+        .expect("keeping should succeed");
+
+    // then: each changes who sees it and tells nobody, and keeping it changes nothing
+    assert_eq!(
+        narrowing,
+        [CommentEvent::VisibilityChanged(Visibility::Private)]
+    );
+    assert_eq!(
+        widening,
+        [CommentEvent::VisibilityChanged(Visibility::Readers)]
+    );
+    assert_eq!(kept, []);
+    // and: once applied, it is seen so
+    let narrowed =
+        decided(&given, seen_by(Visibility::Private), &ada()).expect("narrowing should succeed");
+    assert_eq!(narrowed.visibility(), Visibility::Private);
+}
+
+#[test]
+fn only_its_writer_changes_who_sees_a_comment_and_a_reply_only_as_its_thread() {
+    // when: bea changes ada's comment, and bea changes her reply on its own and as its thread
+    let by_someone_else = given().decide(seen_by(Visibility::Private), &bea());
+    let a_reply_alone = a_reply().decide(seen_by(Visibility::Private), &bea());
+    let as_its_thread = a_reply().decide(
+        CommentCommand::ChangeVisibility {
+            to: Visibility::Private,
+            as_its_thread: true,
+            mentioned_as_guests: None,
+            thread_passage: None,
+        },
+        &bea(),
+    );
+
+    // then: someone else is refused, and the reply changes only as its thread
+    assert_eq!(by_someone_else, Err(CommentRefused::NotYours));
+    assert_eq!(a_reply_alone, Err(CommentRefused::ReplyFollowsItsThread));
+    assert_eq!(
+        as_its_thread,
+        Ok(vec![CommentEvent::VisibilityChanged(Visibility::Private)])
+    );
+}

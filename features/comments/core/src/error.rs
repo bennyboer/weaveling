@@ -60,6 +60,10 @@ pub enum CommentsError {
     ReplyNotMarked,
     #[error("a reply is sent at once, never drafted")]
     RepliesSentAtOnce,
+    #[error("someone else replied to the comment, so who sees it stays as it is")]
+    RepliedToByOthers,
+    #[error("a reply is seen as the comment it replies to, and changes only with it")]
+    ReplyFollowsItsThread,
     #[error("only someone who may read the project is mentioned in its comments")]
     MentionUnknown,
     #[error(transparent)]
@@ -99,6 +103,9 @@ impl From<ServiceError<CommentRefused>> for CommentsError {
             }
             ServiceError::Refused(CommentRefused::PassageEmpty) => CommentsError::PassageEmpty,
             ServiceError::Refused(CommentRefused::ReplyNotMarked) => CommentsError::ReplyNotMarked,
+            ServiceError::Refused(CommentRefused::ReplyFollowsItsThread) => {
+                CommentsError::ReplyFollowsItsThread
+            }
             ServiceError::Refused(CommentRefused::RepliesSentAtOnce) => {
                 CommentsError::RepliesSentAtOnce
             }

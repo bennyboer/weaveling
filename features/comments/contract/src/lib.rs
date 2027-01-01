@@ -22,6 +22,7 @@ pub enum AboutDTO {
 pub const DRAFTED: &str = "comment.drafted";
 pub const REWORDED: &str = "comment.reworded";
 pub const SUBMITTED: &str = "comment.submitted";
+pub const VISIBILITY_CHANGED: &str = "comment.visibility-changed";
 pub const MARKED_DONE: &str = "comment.marked-done";
 pub const MARKED_NOT_DONE: &str = "comment.marked-not-done";
 pub const DELETED: &str = "comment.deleted";
@@ -46,6 +47,9 @@ pub enum CommentEventDTO {
         #[serde(default)]
         submission: Option<SubmissionDTO>,
     },
+    /// Who sees it changed; who that is now stays the comments feature's, as what it says does.
+    #[serde(rename = "VISIBILITY_CHANGED")]
+    VisibilityChanged,
     #[serde(rename = "MARKED_DONE")]
     MarkedDone,
     #[serde(rename = "MARKED_NOT_DONE")]
@@ -591,6 +595,10 @@ pub mod refused {
     pub const ONLY_ME_BY_MEMBERS: &str = "comment-only-me-by-members";
     /// Being done stays with the comment a reply answers; the reply itself is never marked.
     pub const REPLY_NOT_MARKED: &str = "comment-reply-not-marked";
+    /// Someone else replied to the comment, so who sees it stays as it is.
+    pub const REPLIED_TO_BY_OTHERS: &str = "comment-replied-to-by-others";
+    /// A reply is seen as the comment it replies to, and changes only with it.
+    pub const REPLY_FOLLOWS_ITS_THREAD: &str = "comment-reply-follows-its-thread";
     /// Someone mentioned who may not read the project.
     pub const MENTION_UNKNOWN: &str = "comment-mention-unknown";
 
@@ -598,7 +606,7 @@ pub mod refused {
 
     pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
 
-    pub const EVERY: [&str; 28] = [
+    pub const EVERY: [&str; 30] = [
         COMMENT_BLANK,
         COMMENT_CONTROL_CHARACTER,
         COMMENT_TOO_LONG,
@@ -624,6 +632,8 @@ pub mod refused {
         FOR_THE_READERS_BY_AUTHORS,
         ONLY_ME_BY_MEMBERS,
         REPLY_NOT_MARKED,
+        REPLIED_TO_BY_OTHERS,
+        REPLY_FOLLOWS_ITS_THREAD,
         MENTION_UNKNOWN,
         TOO_OFTEN,
         LIMIT_REACHED,

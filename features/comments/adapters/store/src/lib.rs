@@ -85,6 +85,9 @@ enum StoredCommentEvent {
         #[serde(default)]
         submission: Option<StoredSubmission>,
     },
+    VisibilityChanged {
+        visibility: StoredVisibility,
+    },
     MarkedDone,
     MarkedNotDone,
     Deleted,
@@ -584,6 +587,9 @@ impl From<&CommentEvent> for StoredCommentEvent {
                         }),
                 }),
             },
+            CommentEvent::VisibilityChanged(to) => Self::VisibilityChanged {
+                visibility: StoredVisibility::from(*to),
+            },
             CommentEvent::MarkedDone => Self::MarkedDone,
             CommentEvent::MarkedNotDone => Self::MarkedNotDone,
             CommentEvent::Deleted => Self::Deleted,
@@ -654,6 +660,9 @@ impl TryFrom<StoredCommentEvent> for CommentEvent {
                     })
                     .transpose()?,
             },
+            StoredCommentEvent::VisibilityChanged { visibility } => {
+                Self::VisibilityChanged(Visibility::from(visibility))
+            }
             StoredCommentEvent::MarkedDone => Self::MarkedDone,
             StoredCommentEvent::MarkedNotDone => Self::MarkedNotDone,
             StoredCommentEvent::Deleted => Self::Deleted,
@@ -776,6 +785,7 @@ mod tests {
                     }),
                 }),
             },
+            CommentEvent::VisibilityChanged(Visibility::Private),
             CommentEvent::MarkedDone,
             CommentEvent::MarkedNotDone,
             CommentEvent::Deleted,

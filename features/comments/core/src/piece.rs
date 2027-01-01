@@ -28,6 +28,7 @@ const DELETED: EventName = EventName::of("DELETED");
 const ERASED: EventName = EventName::of("ERASED");
 const MENTIONED: EventName = EventName::of("MENTIONED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
+const VISIBILITY_CHANGED: EventName = EventName::of("VISIBILITY_CHANGED");
 
 /// Who sees a comment: the members of the project, every reader of the reading copy it is on, guests too,
 /// which only the authors write for, or its writer alone, which only a member writes.
@@ -70,6 +71,15 @@ pub enum CommentCommand {
     Submit {
         mentioned_as_guests: Option<MentionedAsGuests>,
         submission: Submission,
+    },
+    /// Changes who sees it, by its writer. A reply is changed only as its thread, with the comment it replies to.
+    /// Widening what only its writer saw tells whoever it mentions, as if it were new.
+    ChangeVisibility {
+        to: Visibility,
+        as_its_thread: bool,
+        mentioned_as_guests: Option<MentionedAsGuests>,
+        /// The passage its thread is on, where it is a reply, for the quote of whom it mentions.
+        thread_passage: Option<String>,
     },
     MarkDone,
     MarkNotDone,
@@ -192,6 +202,8 @@ pub enum CommentEvent {
     Submitted {
         submission: Option<Submission>,
     },
+    /// Who sees it changed, by its writer.
+    VisibilityChanged(Visibility),
     MarkedDone,
     MarkedNotDone,
     Deleted,
@@ -292,6 +304,8 @@ pub enum CommentRefused {
     RepliesSentAtOnce,
     #[error("a reply is never marked done, as being done stays with the comment it replies to")]
     ReplyNotMarked,
+    #[error("a reply is seen as the comment it replies to, and changes only with it")]
+    ReplyFollowsItsThread,
 }
 
 impl Comment {
@@ -426,6 +440,7 @@ impl Event for CommentEvent {
             Self::Drafted { .. } => DRAFTED,
             Self::Reworded(_) => REWORDED,
             Self::Submitted { .. } => SUBMITTED,
+            Self::VisibilityChanged(_) => VISIBILITY_CHANGED,
             Self::MarkedDone => MARKED_DONE,
             Self::MarkedNotDone => MARKED_NOT_DONE,
             Self::Deleted => DELETED,
@@ -628,6 +643,34 @@ impl Aggregate for Comment {
                 .chain(mentioned)
                 .collect())
             }
+            CommentCommand::ChangeVisibility {
+                to,
+                as_its_thread,
+                mentioned_as_guests,
+                thread_passage,
+            } => {
+                self.assert_by_its_writer(agent)?;
+                if self.is_reply() != as_its_thread {
+                    return Err(CommentRefused::ReplyFollowsItsThread);
+                }
+                if self.visibility == to {
+                    return Ok(vec![]);
+                }
+                let mentioned = match (self.tells_nobody() && !self.is_draft(), self.text()) {
+                    (true, Some(text)) => told_of(
+                        text.mentioned(),
+                        &self.written_by,
+                        mentioned_as_guests,
+                        || Quote::of(text, self.passage().or(thread_passage.as_deref())),
+                    ),
+                    _ => None,
+                };
+
+                Ok([CommentEvent::VisibilityChanged(to)]
+                    .into_iter()
+                    .chain(mentioned)
+                    .collect())
+            }
             CommentCommand::MarkDone => {
                 self.assert_not_a_reply()?;
                 self.assert_submitted()?;
@@ -677,6 +720,7 @@ impl Aggregate for Comment {
                 self.edited |= !self.is_draft();
             }
             CommentEvent::Submitted { .. } => self.submitted_at = Some(metadata.occurred_at),
+            CommentEvent::VisibilityChanged(to) => self.visibility = *to,
             CommentEvent::MarkedDone => self.done = true,
             CommentEvent::MarkedNotDone => self.done = false,
             CommentEvent::Deleted => {

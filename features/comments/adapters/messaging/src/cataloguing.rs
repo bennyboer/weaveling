@@ -5,6 +5,7 @@ use async_trait::async_trait;
 use clock::Clock;
 use comments_contract::{
     CommentEventDTO, DELETED, DRAFTED, ERASED, MARKED_DONE, MARKED_NOT_DONE, REWORDED, SUBMITTED,
+    VISIBILITY_CHANGED,
 };
 use comments_core::{Catalogued, CommentId, CommentsCore};
 use inbox::KeptHandler;
@@ -80,6 +81,7 @@ impl KeptHandler for CatalogueCommentsListener {
         DRAFTED,
         REWORDED,
         SUBMITTED,
+        VISIBILITY_CHANGED,
         MARKED_DONE,
         MARKED_NOT_DONE,
         DELETED,

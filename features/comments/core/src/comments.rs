@@ -17,6 +17,7 @@ mod pending_drafts;
 mod reading;
 pub(crate) mod rebuilding;
 mod remembered;
+mod seeing;
 mod status;
 pub(crate) mod sweeping;
 mod watching;

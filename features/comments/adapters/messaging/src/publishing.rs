@@ -86,6 +86,7 @@ fn to_event_dto(event: &CommentEvent) -> Option<CommentEventDTO> {
                 }),
             }),
         },
+        CommentEvent::VisibilityChanged(_) => CommentEventDTO::VisibilityChanged,
         CommentEvent::MarkedDone => CommentEventDTO::MarkedDone,
         CommentEvent::MarkedNotDone => CommentEventDTO::MarkedNotDone,
         CommentEvent::Deleted => CommentEventDTO::Deleted,
@@ -172,7 +173,7 @@ fn to_about_dto(about: &About) -> AboutDTO {
 mod tests {
     use comments_contract::{
         DELETED, DRAFTED, ERASED, EVERY_COMMENT, MARKED_DONE, MARKED_NOT_DONE, MENTIONED, REWORDED,
-        SUBMITTED,
+        SUBMITTED, VISIBILITY_CHANGED,
     };
     use comments_core::{
         CommentBlock, CommentRun, CommentText, GuestGiver, KIND, ProjectLink, ReadingCopyLink,
@@ -236,6 +237,10 @@ mod tests {
             ),
             (CommentEvent::Reworded(saying("Too slow.")), REWORDED),
             (CommentEvent::Submitted { submission: None }, SUBMITTED),
+            (
+                CommentEvent::VisibilityChanged(Visibility::Private),
+                VISIBILITY_CHANGED,
+            ),
             (CommentEvent::MarkedDone, MARKED_DONE),
             (CommentEvent::MarkedNotDone, MARKED_NOT_DONE),
             (CommentEvent::Deleted, DELETED),

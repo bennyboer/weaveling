@@ -731,6 +731,53 @@ pub async fn what_is_asked_for_is_narrowed_to_who_sees_it(
     );
 }
 
+pub async fn a_comment_kept_again_as_seen_by_someone_else_is_found_as_it_is_seen_now(
+    catalog: &Committing<'_, impl CommentCatalog>,
+) {
+    // given: ada's comment for herself alone, given on the loom copy
+    let only_ada = a_comment_for_its_writer_alone(submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 1),
+        10,
+    ));
+    kept(catalog, &[&only_ada]).await;
+    let read_by_bea = Asked {
+        read_by: Some(bea()),
+        ..in_the_loom()
+    };
+    let givers = || async {
+        catalog
+            .uncommitted()
+            .givers_in(&ProjectLink::from("project_loom"))
+            .await
+            .expect("asking should succeed")
+    };
+
+    // when: it is kept again as seen by the members
+    let widened = CataloguedComment {
+        visibility: Visibility::Members,
+        ..only_ada.clone()
+    };
+    kept(catalog, &[&widened]).await;
+
+    // then: bea finds it, and ada is among the givers
+    assert_eq!(
+        submitted(catalog, &read_by_bea, None, &Page::default()).await,
+        [only_ada.id]
+    );
+    assert_eq!(givers().await, [ada()]);
+
+    // when: it is kept again as seen by ada alone
+    kept(catalog, &[&only_ada]).await;
+
+    // then: bea finds nothing, and ada is among no givers
+    assert!(
+        submitted(catalog, &read_by_bea, None, &Page::default())
+            .await
+            .is_empty()
+    );
+    assert!(givers().await.is_empty());
+}
+
 pub async fn a_comment_for_its_writer_alone_is_listed_counted_and_pending_for_them_alone(
     catalog: &Committing<'_, impl CommentCatalog>,
 ) {
@@ -1586,6 +1633,10 @@ macro_rules! comments_conformance_tests {
         $crate::comments_suite::comments_conformance_case!(
             $workbench,
             a_comment_for_its_writer_alone_is_listed_counted_and_pending_for_them_alone
+        );
+        $crate::comments_suite::comments_conformance_case!(
+            $workbench,
+            a_comment_kept_again_as_seen_by_someone_else_is_found_as_it_is_seen_now
         );
         $crate::comments_suite::comments_conformance_case!(
             $workbench,
